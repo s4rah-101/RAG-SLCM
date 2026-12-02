@@ -1,0 +1,94 @@
+# Marginalia — RAG-SLCM
+
+**Retrieval-Augmented Generation for Student Learning & Course Management.**
+Upload lecture slides and notes. Marginalia answers questions *only* from them (with slide/page citations),
+writes MCQs and Mid-Sem / End-Sem papers, deals flashcards, runs a spoken viva, and maps how concepts connect.
+
+Works **fully offline with no API key**. Add a free Gemini or Groq key for AI-written answers.
+
+---
+
+## Run it
+
+```powershell
+cd E:\RAG-SLCM\marginalia
+.\run.ps1
+```
+
+`run.ps1` creates `.venv`, installs `requirements.txt`, copies `.env.example` → `.env`, and opens
+http://127.0.0.1:8765. In VS Code you can also press **F5** (debug config "Marginalia") or run the
+**Run Marginalia** task (`Ctrl+Shift+B`).
+
+> **Restart after Python changes.** Auto-reload (`--reload`) is left off because on locked-down Windows
+> lab machines the reloader can hang and keep serving old code. Frontend files (`frontend/`) need only
+> a browser refresh.
+
+### Turn on the AI (optional)
+
+Edit `.env`:
+
+```ini
+LLM_PROVIDER=gemini        # or groq | openai | anthropic | ollama
+LLM_API_KEY=your-key-here  # not needed for ollama
+```
+
+Restart the server. The sidebar pill turns green and shows the provider and model.
+
+---
+
+## Features
+
+| Feature | What it does | Without an API key |
+|---|---|---|
+| **Ask your notes** | Chat on ruled paper; every claim has a clickable citation `[1]` that opens the exact passage, pinned in a "margin notes" column | Extractive answer: the most relevant sentences, cited |
+| **Hallucination guard** | A *grounding score* measures how much of the question the retrieved passages cover; below 30% the bot refuses instead of guessing | Same |
+| **Answer styles** | Standard · Explain simply · Exam answer · Bullet notes | Standard only |
+| **MCQ quiz** | Instant feedback, keyboard shortcuts, review, "retry the ones I missed". **Hard mode** picks distractors that are *related* concepts from the concept map | Cloze-style MCQs from defining sentences |
+| **Exam paper** | Class Test (20) / Mid-Sem (30) / End-Sem (50) presets, Bloom's-taxonomy blueprint, optional choice ("any 2 of 3"), **answer key in red pen** with sources, print / save as PDF | Template questions placed by Bloom level and concept importance |
+| **Flashcards** | 3D flip deck; "Again" feeds weak topics | Term → defining sentence |
+| **Viva voce** 🎤 | Examiner reads the question aloud, you answer by **voice** (Web Speech API), get a 0–10 score with covered / missed points and a model answer. Targets your weakest concepts | Keyword-recall grader against the model answer |
+| **Constellation** ✨ | Concept map as an interactive star map: size = importance, links = co-occurrence, colour = your mastery | Same (fully local) |
+| **Progress** | Accuracy, syllabus coverage, weakest topics (click to drill), timeline | Same |
+
+Supported uploads: **PDF, PPTX (incl. speaker notes & tables), DOCX, MD, TXT**.
+
+---
+
+## How the RAG pipeline works
+
+```
+ upload ──► INGEST ──► CHUNK ──► INDEX ──────────────► RETRIEVE ──► GENERATE
+            text +      ~140-word   BM25 (+ optional    top-k        LLM with "use only [n],
+            "Slide 4"   passages,   embeddings)         passages +   cite every claim"
+            locations   1-sentence  + key-term mining   grounding    ─ or offline generators
+                        overlap     + concept graph     score
+```
+
+| Step | File | Explain it like this |
+|---|---|---|
+| Ingest | `backend/rag/ingest.py` | PDF via `pypdf`; PPTX/DOCX are ZIP files of XML, read with the standard library. Each section keeps its location ("Slide 4") for citations. |
+| Chunk | `backend/rag/chunking.py` | Sentences are packed into ~140-word chunks with a 1-sentence overlap, so an idea isn't cut in half. |
+| Retrieve | `backend/rag/retriever.py` | **BM25**: rare question words count more, common words less, long passages don't win by length. Optional **semantic search** with embeddings, merged with Reciprocal Rank Fusion. |
+| Grounding | `CourseIndex.grounding` | IDF-weighted share of the question's words found in the top passages. Below 0.3, the answer is refused. |
+| Key terms | `backend/rag/keyterms.py` | TF-IDF over 1–3-word phrases, plus a bonus for terms the notes explicitly *define* ("X is…", "called X", "Full Name (ACR)"). Co-occurrence builds the concept graph. |
+| Generate | `backend/rag/generators.py`, `llm.py` | Retrieved passages are numbered `[1]…[n]` and sent with strict instructions; JSON output for MCQs and papers. If the AI fails, it falls back to the offline generator. |
+| API | `backend/app.py` | FastAPI endpoints under `/api`; also serves `frontend/`. |
+| Storage | `backend/store.py` | One JSON file per course in `data/courses/`; uploads in `data/uploads/`. |
+| UI | `frontend/` | Vanilla HTML/CSS/JS modules, no build step. `js/views/*` has one file per screen. |
+
+## Suggested team split (5 members)
+
+1. **Ingestion & chunking**: `ingest.py`, `chunking.py` (add OCR for scanned PDFs).
+2. **Retrieval & evaluation**: `retriever.py`, grounding; build a 30-question test set and measure hit-rate.
+3. **Generation & prompts**: `generators.py`, `llm.py` (MCQ / paper / viva prompts).
+4. **Frontend & UX**: `frontend/` (Desk, Ask, Quiz, Exam).
+5. **Signature features**: Viva, Constellation, Progress (spaced repetition, study planner next).
+
+## Ideas for next steps
+- OCR for scanned slides (Tesseract) and diagrams (a vision model).
+- Upload past papers so the generator copies the department's style.
+- Photograph a handwritten answer → OCR → grade with the viva grader.
+- "Exam in N days" study planner from weak topics.
+- Retrieval evaluation dashboard (hit-rate@k on a labelled question set).
+
+Use sample or public course notes. There is no login, so don't expose this server publicly with real student data.

@@ -1,0 +1,13 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Run Marginalia",
+      "type": "shell",
+      "command": ".\\.venv\\Scripts\\python.exe -m uvicorn app:app --app-dir backend --port 8765",
+      "isBackground": true,
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true }
+    }
+  ]
+}

@@ -1,0 +1,313 @@
+"""Marginalia API (FastAPI). Run from the project root:
+
+    .venv\\Scripts\\python -m uvicorn app:app --app-dir backend --reload --port 8000
+
+All endpoints live under /api; the frontend is served as static files at /.
+"""
+from __future__ import annotations
+
+import re
+import shutil
+import time
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+from fastapi import FastAPI, File, HTTPException, UploadFile  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+from pydantic import BaseModel  # noqa: E402
+
+import store  # noqa: E402
+from rag import generators, llm  # noqa: E402
+from rag.chunking import chunk_sections  # noqa: E402
+from rag.ingest import IngestError, extract  # noqa: E402
+
+app = FastAPI(title="Marginalia - RAG-SLCM")
+FRONTEND = store.ROOT / "frontend"
+SAMPLES = store.ROOT / "samples"
+MAX_UPLOAD_MB = 40
+
+
+def course_or_404(cid: str) -> dict:
+    try:
+        return store.load(cid)
+    except KeyError:
+        raise HTTPException(404, "Course not found")
+
+
+def index_with_docs(cid: str):
+    course_or_404(cid)
+    idx = store.index(cid)
+    if not idx.chunks:
+        raise HTTPException(400, "Upload some study material to this course first.")
+    return idx
+
+
+# ------------------------------------------------------------------ status & courses
+@app.get("/api/status")
+def status():
+    import os
+    return {"llm": llm.describe(), "semantic": os.getenv("SEMANTIC_SEARCH") == "1"}
+
+
+class NewCourse(BaseModel):
+    name: str
+    emoji: str = "📘"
+
+
+@app.get("/api/courses")
+def courses():
+    return store.list_courses()
+
+
+@app.post("/api/courses")
+def create_course(body: NewCourse):
+    return store.create(body.name, body.emoji)
+
+
+@app.delete("/api/courses/{cid}")
+def delete_course(cid: str):
+    course_or_404(cid)
+    store.delete(cid)
+    return {"ok": True}
+
+
+@app.get("/api/courses/{cid}")
+def course_detail(cid: str):
+    course = course_or_404(cid)
+    idx = store.index(cid)
+    docs = [{k: d[k] for k in ("id", "name", "ext", "size", "sections", "uploaded")} | {"chunks": len(d["chunks"])}
+            for d in course["docs"]]
+    return {
+        "id": course["id"], "name": course["name"], "emoji": course.get("emoji", "📘"),
+        "docs": docs, "chunks": len(idx.chunks),
+        "keyterms": [{"term": t["term"], "key": t["key"], "score": t["score"]} for t in idx.keyterms[:24]],
+        "activity": course.get("activity", [])[:12],
+    }
+
+
+# ------------------------------------------------------------------ documents
+@app.post("/api/courses/{cid}/documents")
+async def upload(cid: str, files: list[UploadFile] = File(...)):
+    course = course_or_404(cid)
+    folder = store.UPLOADS / cid
+    folder.mkdir(exist_ok=True)
+    results = []
+    for f in files:
+        name = Path(f.filename or "upload").name
+        doc_id = store.new_id()
+        dest = folder / f"{doc_id}{Path(name).suffix.lower()}"
+        with dest.open("wb") as out:
+            shutil.copyfileobj(f.file, out)
+        if dest.stat().st_size > MAX_UPLOAD_MB * 1024 * 1024:
+            dest.unlink()
+            results.append({"name": name, "error": f"Larger than {MAX_UPLOAD_MB} MB"})
+            continue
+        try:
+            sections = extract(dest, name)
+        except IngestError as exc:
+            dest.unlink(missing_ok=True)
+            results.append({"name": name, "error": str(exc)})
+            continue
+        except Exception as exc:  # corrupt file etc.
+            dest.unlink(missing_ok=True)
+            results.append({"name": name, "error": f"Could not read file: {exc}"})
+            continue
+        chunks = chunk_sections(sections, doc_id)
+        course["docs"].append({"id": doc_id, "name": name, "ext": Path(name).suffix.lower().lstrip("."),
+                               "size": dest.stat().st_size, "sections": len(sections),
+                               "uploaded": time.time(), "chunks": chunks})
+        store.log(course, "upload", name)
+        results.append({"name": name, "ok": True, "sections": len(sections), "chunks": len(chunks)})
+    course["docs_version"] = course.get("docs_version", 0) + 1
+    store.save(course)
+    return {"results": results}
+
+
+@app.delete("/api/courses/{cid}/documents/{doc_id}")
+def delete_document(cid: str, doc_id: str):
+    course = course_or_404(cid)
+    course["docs"] = [d for d in course["docs"] if d["id"] != doc_id]
+    for f in (store.UPLOADS / cid).glob(f"{doc_id}.*"):
+        f.unlink()
+    course["docs_version"] = course.get("docs_version", 0) + 1
+    store.save(course)
+    return {"ok": True}
+
+
+@app.post("/api/courses/{cid}/sample")
+def load_sample(cid: str):
+    """Load the bundled sample lecture notes so the app can be demoed instantly."""
+    course = course_or_404(cid)
+    for sample in sorted(SAMPLES.glob("*.*")):
+        if any(d["name"] == sample.name for d in course["docs"]):
+            continue
+        doc_id = store.new_id()
+        chunks = chunk_sections(extract(sample, sample.name), doc_id)
+        course["docs"].append({"id": doc_id, "name": sample.name, "ext": sample.suffix.lstrip("."),
+                               "size": sample.stat().st_size, "sections": len({c["loc"] for c in chunks}),
+                               "uploaded": time.time(), "chunks": chunks})
+        store.log(course, "upload", sample.name)
+    course["docs_version"] = course.get("docs_version", 0) + 1
+    store.save(course)
+    return {"ok": True}
+
+
+@app.get("/api/courses/{cid}/chunks/{chunk_id}")
+def chunk(cid: str, chunk_id: str):
+    idx = index_with_docs(cid)
+    c = idx.by_id.get(chunk_id)
+    if not c:
+        raise HTTPException(404, "Passage not found")
+    return {"id": c["id"], "text": c["text"], "loc": c["loc"], "doc": idx.doc_name(c["doc_id"])}
+
+
+# ------------------------------------------------------------------ study tools
+class Ask(BaseModel):
+    question: str
+    history: list[dict] = []
+    style: str = "default"
+
+
+@app.post("/api/courses/{cid}/ask")
+def ask(cid: str, body: Ask):
+    if not body.question.strip():
+        raise HTTPException(400, "Ask a question first.")
+    result = generators.answer(index_with_docs(cid), body.question, body.history, body.style)
+    course = store.load(cid)
+    store.log(course, "ask", body.question[:120])
+    store.save(course)
+    return result
+
+
+class Generate(BaseModel):
+    count: int = 10
+    topic: str = ""
+    difficulty: str = "medium"
+
+
+@app.post("/api/courses/{cid}/mcq")
+def mcq(cid: str, body: Generate):
+    qs = generators.mcqs(index_with_docs(cid), max(1, min(body.count, 25)), body.topic, body.difficulty)
+    if not qs:
+        raise HTTPException(400, "Not enough material to write questions yet - upload more notes.")
+    return {"questions": qs}
+
+
+@app.post("/api/courses/{cid}/flashcards")
+def cards(cid: str, body: Generate):
+    return {"cards": generators.flashcards(index_with_docs(cid), max(1, min(body.count, 40)), body.topic)}
+
+
+class PaperReq(BaseModel):
+    preset: str = "mid_sem"
+    course_title: str = ""
+    institute: str = ""
+    topic: str = ""
+
+
+@app.post("/api/courses/{cid}/paper")
+def paper(cid: str, body: PaperReq):
+    idx = index_with_docs(cid)
+    result = generators.paper(idx, body.preset, body.course_title or store.load(cid)["name"], body.institute, body.topic)
+    course = store.load(cid)
+    store.log(course, "paper", result["header"]["exam"])
+    store.save(course)
+    return result
+
+
+@app.get("/api/presets")
+def presets():
+    return {k: {"label": v["label"], "duration": v["duration"],
+                "marks": sum(s["attempt"] * s["marks"] for s in v["sections"])}
+            for k, v in generators.PRESETS.items()}
+
+
+class VivaQ(BaseModel):
+    topic: str = ""
+
+
+@app.post("/api/courses/{cid}/viva/question")
+def viva_question(cid: str, body: VivaQ):
+    q = generators.viva_question(index_with_docs(cid), store.load(cid).get("mastery", {}), body.topic)
+    if not q:
+        raise HTTPException(400, "Not enough material for a viva yet.")
+    return q
+
+
+class VivaA(BaseModel):
+    question: str
+    answer: str
+    key: str
+    term: str
+    chunks: list[str]
+
+
+@app.post("/api/courses/{cid}/viva/grade")
+def viva_grade(cid: str, body: VivaA):
+    result = generators.viva_grade(index_with_docs(cid), body.question, body.answer, body.key, body.chunks)
+    course = store.load(cid)
+    store.record_mastery(course, body.key, body.term, result["score"] >= 6)
+    store.log(course, "viva", f"{body.term}: {result['score']}/10")
+    store.save(course)
+    return result
+
+
+# ------------------------------------------------------------------ progress & concept map
+class Attempt(BaseModel):
+    topic: str
+    correct: bool
+    kind: str = "quiz"
+
+
+def _key(label: str) -> str:
+    return re.sub(r"\s+", " ", label.lower()).strip()
+
+
+@app.post("/api/courses/{cid}/progress")
+def progress_record(cid: str, attempts: list[Attempt]):
+    course = course_or_404(cid)
+    for a in attempts:
+        store.record_mastery(course, _key(a.topic), a.topic, a.correct)
+    if attempts:
+        right = sum(a.correct for a in attempts)
+        store.log(course, attempts[0].kind, f"{right}/{len(attempts)} correct")
+    store.save(course)
+    return {"ok": True}
+
+
+@app.get("/api/courses/{cid}/progress")
+def progress(cid: str):
+    course = course_or_404(cid)
+    idx = store.index(cid)
+    mastery = course.get("mastery", {})
+    rows = []
+    for key, m in mastery.items():
+        rows.append({"key": key, "label": m["label"], "right": m["right"], "seen": m["seen"],
+                     "level": round((m["right"] + 1) / (m["seen"] + 2), 2)})
+    rows.sort(key=lambda r: r["level"])
+    seen = set(mastery)
+    untouched = [t["term"] for t in idx.keyterms if t["key"] not in seen][:10]
+    total_seen = sum(m["seen"] for m in mastery.values())
+    total_right = sum(m["right"] for m in mastery.values())
+    return {"topics": rows, "untouched": untouched, "attempts": total_seen,
+            "accuracy": round(total_right / total_seen, 2) if total_seen else None,
+            "coverage": round(len(seen & {t["key"] for t in idx.keyterms}) / max(len(idx.keyterms), 1), 2),
+            "activity": course.get("activity", [])[:20]}
+
+
+@app.get("/api/courses/{cid}/graph")
+def graph(cid: str):
+    idx = index_with_docs(cid)
+    mastery = store.load(cid).get("mastery", {})
+    nodes = []
+    for t, n in zip(idx.keyterms, idx.graph["nodes"]):
+        m = mastery.get(t["key"])
+        nodes.append({**n, "definition": t["definition"], "chunk": t["definition_chunk"],
+                      "mastery": None if not m else round((m["right"] + 1) / (m["seen"] + 2), 2)})
+    return {"nodes": nodes, "edges": idx.graph["edges"]}
+
+
+app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="frontend")

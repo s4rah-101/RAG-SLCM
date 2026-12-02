@@ -1,0 +1,41 @@
+// Thin wrapper around fetch() for the FastAPI backend.
+async function request(method, url, body, isForm = false) {
+  const opts = { method, headers: {} };
+  if (body !== undefined) {
+    if (isForm) opts.body = body;
+    else { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  }
+  const res = await fetch(url, opts);
+  let data = null;
+  try { data = await res.json(); } catch { /* empty body */ }
+  if (!res.ok) throw new Error((data && (data.detail || data.error)) || `Request failed (${res.status})`);
+  return data;
+}
+
+const c = (id) => `/api/courses/${id}`;
+
+export const api = {
+  status: () => request("GET", "/api/status"),
+  presets: () => request("GET", "/api/presets"),
+  courses: () => request("GET", "/api/courses"),
+  createCourse: (name, emoji) => request("POST", "/api/courses", { name, emoji }),
+  deleteCourse: (id) => request("DELETE", c(id)),
+  course: (id) => request("GET", c(id)),
+  upload: (id, files) => {
+    const form = new FormData();
+    for (const f of files) form.append("files", f);
+    return request("POST", `${c(id)}/documents`, form, true);
+  },
+  deleteDoc: (id, docId) => request("DELETE", `${c(id)}/documents/${docId}`),
+  loadSample: (id) => request("POST", `${c(id)}/sample`),
+  chunk: (id, chunkId) => request("GET", `${c(id)}/chunks/${chunkId}`),
+  ask: (id, question, history, style) => request("POST", `${c(id)}/ask`, { question, history, style }),
+  mcq: (id, body) => request("POST", `${c(id)}/mcq`, body),
+  flashcards: (id, body) => request("POST", `${c(id)}/flashcards`, body),
+  paper: (id, body) => request("POST", `${c(id)}/paper`, body),
+  vivaQuestion: (id, topic) => request("POST", `${c(id)}/viva/question`, { topic }),
+  vivaGrade: (id, body) => request("POST", `${c(id)}/viva/grade`, body),
+  record: (id, attempts) => request("POST", `${c(id)}/progress`, attempts),
+  progress: (id) => request("GET", `${c(id)}/progress`),
+  graph: (id) => request("GET", `${c(id)}/graph`),
+};

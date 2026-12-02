@@ -1,0 +1,100 @@
+"""Tiny JSON-file database: one file per course in data/courses/.
+
+Good enough for a single-user study app and easy to inspect by hand.
+Swap for MongoDB/SQLite later without touching the RAG code.
+"""
+from __future__ import annotations
+
+import json
+import threading
+import time
+import uuid
+from pathlib import Path
+
+from rag.retriever import CourseIndex
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "data"
+COURSES = DATA / "courses"
+UPLOADS = DATA / "uploads"
+for folder in (COURSES, UPLOADS):
+    folder.mkdir(parents=True, exist_ok=True)
+
+_lock = threading.RLock()
+_indexes: dict[str, tuple[int, CourseIndex]] = {}  # course id -> (version, index)
+
+
+def new_id() -> str:
+    return uuid.uuid4().hex[:10]
+
+
+def _path(cid: str) -> Path:
+    if not cid.isalnum():
+        raise KeyError(cid)
+    return COURSES / f"{cid}.json"
+
+
+def list_courses() -> list[dict]:
+    out = []
+    for f in sorted(COURSES.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+        c = json.loads(f.read_text(encoding="utf-8"))
+        out.append({"id": c["id"], "name": c["name"], "emoji": c.get("emoji", "📘"),
+                    "docs": len(c["docs"]), "created": c["created"]})
+    return out
+
+
+def load(cid: str) -> dict:
+    p = _path(cid)
+    if not p.exists():
+        raise KeyError(cid)
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def save(course: dict) -> None:
+    with _lock:
+        course["version"] = course.get("version", 0) + 1
+        tmp = _path(course["id"]).with_suffix(".tmp")
+        tmp.write_text(json.dumps(course, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(_path(course["id"]))
+
+
+def create(name: str, emoji: str = "📘") -> dict:
+    course = {"id": new_id(), "name": name.strip() or "Untitled course", "emoji": emoji,
+              "created": time.time(), "docs": [], "mastery": {}, "activity": [], "version": 0}
+    save(course)
+    return course
+
+
+def delete(cid: str) -> None:
+    with _lock:
+        _path(cid).unlink(missing_ok=True)
+        _indexes.pop(cid, None)
+        folder = UPLOADS / cid
+        if folder.exists():
+            for f in folder.iterdir():
+                f.unlink()
+            folder.rmdir()
+
+
+def index(cid: str) -> CourseIndex:
+    """Build (or reuse) the search index for a course. Rebuilt only when docs change."""
+    course = load(cid)
+    cached = _indexes.get(cid)
+    docs_version = course.get("docs_version", 0)
+    if cached and cached[0] == docs_version:
+        return cached[1]
+    idx = CourseIndex(course["docs"])
+    _indexes[cid] = (docs_version, idx)
+    return idx
+
+
+def log(course: dict, kind: str, detail: str) -> None:
+    course.setdefault("activity", []).insert(0, {"kind": kind, "detail": detail, "ts": time.time()})
+    del course["activity"][60:]
+
+
+def record_mastery(course: dict, key: str, label: str, correct: bool) -> None:
+    m = course.setdefault("mastery", {}).setdefault(key, {"label": label, "right": 0, "seen": 0})
+    m["seen"] += 1
+    m["right"] += int(correct)
+    m["last"] = time.time()

@@ -1,4 +1,4 @@
-"""Marginalia API (FastAPI). Run from the project root:
+"""Inkling API (FastAPI). Run from the project root:
 
     .venv\\Scripts\\python -m uvicorn app:app --app-dir backend --reload --port 8000
 
@@ -24,7 +24,7 @@ from rag import generators, llm  # noqa: E402
 from rag.chunking import chunk_sections  # noqa: E402
 from rag.ingest import IngestError, extract  # noqa: E402
 
-app = FastAPI(title="Marginalia - RAG-SLCM")
+app = FastAPI(title="Inkling - RAG-SLCM")
 FRONTEND = store.ROOT / "frontend"
 SAMPLES = store.ROOT / "samples"
 MAX_UPLOAD_MB = 40
@@ -105,6 +105,10 @@ async def upload(cid: str, files: list[UploadFile] = File(...)):
             dest.unlink()
             results.append({"name": name, "error": f"Larger than {MAX_UPLOAD_MB} MB"})
             continue
+        if any(d["name"] == name and d["size"] == dest.stat().st_size for d in course["docs"]):
+            dest.unlink()
+            results.append({"name": name, "error": "Already in this course"})
+            continue
         try:
             sections = extract(dest, name)
         except IngestError as exc:
@@ -153,6 +157,22 @@ def load_sample(cid: str):
     course["docs_version"] = course.get("docs_version", 0) + 1
     store.save(course)
     return {"ok": True}
+
+
+@app.post("/api/courses/{cid}/reindex")
+def reindex(cid: str):
+    """Re-read every stored file with the current ingest code (after improving ingest.py)."""
+    course = course_or_404(cid)
+    for doc in course["docs"]:
+        stored = next((store.UPLOADS / cid).glob(f"{doc['id']}.*"), None) or SAMPLES / doc["name"]
+        if not stored.exists():
+            continue
+        sections = extract(stored, doc["name"])
+        doc["chunks"] = chunk_sections(sections, doc["id"])
+        doc["sections"] = len(sections)
+    course["docs_version"] = course.get("docs_version", 0) + 1
+    store.save(course)
+    return {"ok": True, "docs": len(course["docs"])}
 
 
 @app.get("/api/courses/{cid}/chunks/{chunk_id}")
@@ -310,4 +330,13 @@ def graph(cid: str):
     return {"nodes": nodes, "edges": idx.graph["edges"]}
 
 
-app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="frontend")
+class FreshStatic(StaticFiles):
+    """Serve the frontend with 'no-cache' so a browser refresh always picks up edited JS/CSS."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+app.mount("/", FreshStatic(directory=FRONTEND, html=True), name="frontend")

@@ -49,10 +49,11 @@ def answer(index: CourseIndex, question: str, history: list[dict] | None = None,
     }
     if llm.available():
         system = (
-            "You are Marginalia, a study assistant for a university course. Answer ONLY from the numbered "
+            "You are Inkling, a study assistant for a university course. Answer ONLY from the numbered "
             "context passages. Put a citation like [2] after every factual sentence. If the context does not "
             "contain the answer, say so plainly. Use Markdown (short paragraphs, bullet lists, **bold** key "
-            f"terms). {styles.get(style, styles['default'])}"
+            "terms). Write maths and formulas as plain text or `inline code` (e.g. `j mod 128`), never "
+            f"LaTeX or $...$. {styles.get(style, styles['default'])}"
         )
         convo = "".join(f"{m['role'].upper()}: {m['content'][:600]}\n" for m in (history or [])[-4:])
         convo_block = "CONVERSATION SO FAR:\n" + convo if convo else ""

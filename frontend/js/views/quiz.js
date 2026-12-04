@@ -1,21 +1,21 @@
 // MCQ quiz: setup -> one question at a time with instant feedback -> results & review.
 import { api } from "../api.js";
+import { emptyCourse } from "./home.js";
 import { $, $$, animateRings, esc, icon, ring, showSource, sourceLabel, toast } from "../ui.js";
 
 const LETTERS = ["A", "B", "C", "D"];
 
 export default function quiz(root, ctx) {
   if (!ctx.course.docs.length) {
-    root.innerHTML = `<div class="card pad empty"><span class="hand">No notes, no quiz.</span><p class="muted">Upload material on the Desk first.</p><a class="btn primary" href="#/home">Go to Desk</a></div>`;
-    return;
+    return emptyCourse(root);
   }
   let opts = { count: 10, difficulty: "medium", topic: ctx.params.topic || "" };
   let questions = [], answers = [], i = 0;
 
   function setup() {
     root.innerHTML = `
-      <div class="view-head"><div><div class="eyebrow">Practice</div><h1 class="title">MCQ quiz, <em>straight from your slides.</em></h1>
-        <p class="lede">On <b>Hard</b>, the wrong options are concepts closely related to the answer, picked from the concept map, so you can't win by elimination.</p></div></div>
+      <div class="view-head"><div><a class="back" href="#/practice">← Practice</a><h1 class="title">MCQ <em>quiz.</em></h1>
+        <p class="lede">Choose how many questions and go. <b>Hard</b> uses look-alike options from related concepts.</p></div></div>
       <div class="card pad setup">
         <div class="field"><label>Questions: <b id="cv">${opts.count}</b></label><input type="range" id="count" min="5" max="20" value="${opts.count}"></div>
         <div class="field"><label>Difficulty</label><div class="seg" id="diff">${["easy", "medium", "hard"].map((d) => `<button data-d="${d}" class="${d === opts.difficulty ? "on" : ""}">${d[0].toUpperCase() + d.slice(1)}</button>`).join("")}</div></div>

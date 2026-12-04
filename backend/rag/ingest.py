@@ -41,15 +41,38 @@ def extract(path: Path, original_name: str) -> list[Section]:
 def _pdf(path: Path) -> list[Section]:
     from pypdf import PdfReader
 
+    pages = [page.extract_text() or "" for page in PdfReader(str(path)).pages]
+    boilerplate = _repeated_lines(pages)
     out = []
-    for number, page in enumerate(PdfReader(str(path)).pages, start=1):
-        text = reflow(page.extract_text() or "")
+    for number, raw in enumerate(pages, start=1):
+        kept = [ln for ln in raw.splitlines() if _footer_key(ln) not in boilerplate]
+        text = reflow("\n".join(kept))
         out.append(Section(text, f"Page {number}", _first_line(text)))
     return out
 
 
+def _footer_key(line: str) -> str:
+    """Compare lines ignoring numbers, so 'MIT, Manipal 12' and 'MIT, Manipal 13' match."""
+    return re.sub(r"[\d\s]+", " ", line).strip().lower()
+
+
+def _repeated_lines(pages: list[str]) -> set[str]:
+    """Headers/footers (college name, date, page number) repeat on most slides: find them."""
+    if len(pages) < 4:
+        return set()
+    counts: dict[str, int] = {}
+    for raw in pages:
+        for key in {_footer_key(ln) for ln in raw.splitlines()}:
+            if key:
+                counts[key] = counts.get(key, 0) + 1
+    return {k for k, c in counts.items() if c >= max(3, 0.3 * len(pages))}
+
+
 def reflow(text: str) -> str:
     """PDF text breaks lines mid-sentence. Re-join wrapped lines, keep bullets and headings."""
+    # Slides exported from PowerPoint draw bullets with Wingdings symbols, which come out as
+    # "private use" characters (U+E000-U+F8FF). Turn each into a real bullet on its own line.
+    text = re.sub(r"\s*[-]+\s*", "\n• ", text)
     lines = [ln.rstrip() for ln in text.splitlines()]
     out: list[str] = []
     for line in lines:

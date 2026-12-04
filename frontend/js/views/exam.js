@@ -1,20 +1,20 @@
 // Exam paper generator: presets, Bloom's blueprint, printable sheet with an answer key in red pen.
 import { api } from "../api.js";
+import { emptyCourse } from "./home.js";
 import { $, $$, BLOOM_COLORS, esc, icon, showSource, toast } from "../ui.js";
 
 const saved = {}; // last paper per course
 
 export default async function exam(root, ctx) {
   if (!ctx.course.docs.length) {
-    root.innerHTML = `<div class="card pad empty"><span class="hand">No notes yet.</span><p class="muted">Upload material on the Desk to generate papers.</p><a class="btn primary" href="#/home">Go to Desk</a></div>`;
-    return;
+    return emptyCourse(root);
   }
   const presets = await api.presets();
   const s = (saved[ctx.courseId] ||= { preset: "mid_sem", institute: "", title: ctx.course.name, topic: "", showKey: false, showBloom: true, paper: null });
 
   root.innerHTML = `
-    <div class="view-head"><div><div class="eyebrow">Examiner's desk</div><h1 class="title">Question papers <em>in exam format.</em></h1>
-      <p class="lede">Questions are spread across Bloom's levels, from recall to design. Long-answer questions go to the course's central concepts. Turn on the answer key to see the marking scheme.</p></div></div>
+    <div class="view-head"><div><h1 class="title">Exam <em>paper.</em></h1>
+      <p class="lede">Pick a format and get a real-looking question paper from your notes. Turn on the answer key to check yourself.</p></div></div>
     <div class="exam-layout">
       <div class="exam-controls">
         <div class="card pad" style="display:flex;flex-direction:column;gap:10px">

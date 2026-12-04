@@ -1,6 +1,7 @@
 // Constellation: the course's concepts as a star map. Linked stars appear together in your notes;
 // colour shows how well you know each one. Built with a tiny force-directed simulation on <canvas>.
 import { api } from "../api.js";
+import { emptyCourse } from "./home.js";
 import { $, esc, icon } from "../ui.js";
 
 const COLORS = { none: "#e6e9ff", weak: "#ff7a6b", mid: "#ffc857", strong: "#5fe0a0" };
@@ -8,12 +9,11 @@ const colorFor = (m) => (m == null ? COLORS.none : m < 0.45 ? COLORS.weak : m < 
 
 export default async function map(root, ctx) {
   if (!ctx.course.docs.length) {
-    root.innerHTML = `<div class="card pad empty"><span class="hand">An empty sky.</span><p class="muted">Upload notes and your concepts will appear as stars.</p><a class="btn primary" href="#/home">Go to Desk</a></div>`;
-    return;
+    return emptyCourse(root);
   }
   root.innerHTML = `
-    <div class="view-head"><div><div class="eyebrow">Concept map</div><h1 class="title">The constellation <em>of your course.</em></h1>
-      <p class="lede">Each star is a concept found in your notes. Bigger stars matter more. Lines join concepts that appear together. Colours show your mastery, so you can spot the dark corners.</p></div></div>
+    <div class="view-head"><div><a class="back" href="#/progress">← Progress</a><h1 class="title">Concept <em>map.</em></h1>
+      <p class="lede">Every star is a concept from your notes. Bigger means more important, colour shows how well you know it.</p></div></div>
     <div class="sky" id="sky">
       <canvas id="cv"></canvas>
       <div class="sky-hint">drag stars · click to explore</div>

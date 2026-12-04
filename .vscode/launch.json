@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Marginalia (FastAPI, debug)",
+      "name": "Inkling (FastAPI, debug)",
       "type": "debugpy",
       "request": "launch",
       "module": "uvicorn",

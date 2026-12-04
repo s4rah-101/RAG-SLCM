@@ -1,19 +1,19 @@
 // Viva voce: the examiner asks out loud, you answer by voice or typing, and get graded against your notes.
 import { api } from "../api.js";
+import { emptyCourse } from "./home.js";
 import { $, esc, icon, showSource, toast } from "../ui.js";
 
 export default function viva(root, ctx) {
   if (!ctx.course.docs.length) {
-    root.innerHTML = `<div class="card pad empty"><span class="hand">The examiner is waiting…</span><p class="muted">…for some notes. Upload material on the Desk first.</p><a class="btn primary" href="#/home">Go to Desk</a></div>`;
-    return;
+    return emptyCourse(root);
   }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const canSpeak = "speechSynthesis" in window;
   let current = null, rec = null, scores = [], autoRead = true;
 
   root.innerHTML = `
-    <div class="view-head"><div><div class="eyebrow">Oral exam practice</div><h1 class="title">Viva voce, <em>graded honestly.</em></h1>
-      <p class="lede">The examiner asks about the concepts you're weakest on. Answer out loud${SR ? "" : " (voice needs Chrome or Edge, so type here)"}. Your answer is checked against your own notes, and you see what you covered and what you missed.</p></div>
+    <div class="view-head"><div><a class="back" href="#/practice">← Practice</a><h1 class="title">Viva <em>voce.</em></h1>
+      <p class="lede">The examiner asks out loud. Answer by ${SR ? "voice or typing" : "typing (voice needs Chrome or Edge)"} and see what you covered and missed.</p></div>
       <div class="session-stats" id="stats"></div></div>
     <div class="viva-stage">
       <div class="card examiner">

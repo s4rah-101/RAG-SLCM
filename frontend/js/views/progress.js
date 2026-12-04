@@ -10,8 +10,8 @@ export default async function progress(root, ctx) {
   const barColor = (l) => (l < 0.45 ? "var(--bad)" : l < 0.7 ? "var(--warn)" : "var(--good)");
 
   root.innerHTML = `
-    <div class="view-head"><div><div class="eyebrow">Progress</div><h1 class="title">How ready <em>are you?</em></h1>
-      <p class="lede">Every quiz answer, flashcard and viva answer updates your mastery for that concept. Coverage is the share of the course's concepts you've practised at least once.</p></div></div>
+    <div class="view-head"><div><h1 class="title">How ready <em>are you?</em></h1>
+      <p class="lede">Every quiz, flashcard and viva answer updates this page.</p></div><a class="btn sticker-btn" href="#/map">✦ Concept map</a></div>
     <div class="kpis">
       <div class="card kpi"><small>Practice attempts</small><b>${p.attempts}</b></div>
       <div class="card kpi"><small>Accuracy</small><b>${pct(p.accuracy)}</b></div>

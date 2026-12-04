@@ -9,18 +9,27 @@ import cards from "./views/cards.js";
 import viva from "./views/viva.js";
 import map from "./views/map.js";
 import progress from "./views/progress.js";
+import practice from "./views/practice.js";
 
+// Every screen belongs to one of five tabs, so the top bar stays short and simple.
 const VIEWS = {
-  home: { label: "Desk", icon: "home", render: home },
-  ask: { label: "Ask your notes", icon: "ask", render: ask },
-  quiz: { label: "MCQ Quiz", icon: "quiz", render: quiz },
-  exam: { label: "Exam Paper", icon: "paper", render: exam },
-  cards: { label: "Flashcards", icon: "cards", render: cards },
-  viva: { label: "Viva Voce", icon: "viva", render: viva, tag: "voice" },
-  map: { label: "Constellation", icon: "map", render: map, tag: "new" },
-  progress: { label: "Progress", icon: "progress", render: progress },
+  home: { tab: "home", render: home },
+  ask: { tab: "ask", render: ask },
+  practice: { tab: "practice", render: practice },
+  quiz: { tab: "practice", render: quiz },
+  cards: { tab: "practice", render: cards },
+  viva: { tab: "practice", render: viva },
+  exam: { tab: "exam", render: exam },
+  progress: { tab: "progress", render: progress },
+  map: { tab: "progress", render: map },
 };
-const GROUPS = [["Study", ["home", "ask"]], ["Practice", ["quiz", "exam", "cards", "viva"]], ["Insight", ["map", "progress"]]];
+const TABS = [
+  ["home", "Home", "home"],
+  ["ask", "Ask", "ask"],
+  ["practice", "Practice", "quiz"],
+  ["exam", "Exam", "paper"],
+  ["progress", "Progress", "progress"],
+];
 const EMOJIS = ["📘", "💻", "🧮", "⚙️", "🧪", "🧬", "📡", "🗄️", "🌐", "🤖", "📊", "🏛️"];
 
 const state = { courses: [], courseId: null, course: null, status: null, cleanup: null };
@@ -75,11 +84,11 @@ async function render() {
   }
 }
 
-function renderNav(active) {
-  $("#nav").innerHTML = GROUPS.map(([label, keys]) =>
-    `<div class="nav-label">${label}</div>` +
-    keys.map((k) => `<a href="#/${k}" class="${k === active ? "active" : ""}">${icon(VIEWS[k].icon)}<span>${VIEWS[k].label}</span>${VIEWS[k].tag ? `<span class="tag">${VIEWS[k].tag}</span>` : ""}</a>`).join("")
-  ).join("");
+function renderNav(view) {
+  const active = VIEWS[view].tab;
+  $("#nav").innerHTML = TABS.map(([k, label, ico]) =>
+    `<a href="#/${k}" class="${k === active ? "active" : ""}" ${k === active ? 'aria-current="page"' : ""}>${icon(ico)}<span>${label}</span></a>`).join("");
+  window.scrollTo(0, 0);
 }
 
 // ------------------------------------------------------------ courses
@@ -100,12 +109,11 @@ async function loadCourse() {
 function renderSwitch() {
   const el = $("#course-switch");
   const c = state.course;
-  el.innerHTML = `<button class="course-btn" id="course-btn" aria-haspopup="true">
+  el.innerHTML = `<button class="course-btn" id="course-btn" aria-haspopup="true" title="Switch course">
       <span class="emoji">${c ? esc(c.emoji) : "➕"}</span>
-      <span class="meta"><b>${c ? esc(c.name) : "Create a course"}</b><small>${c ? `${c.docs.length} file${c.docs.length === 1 ? "" : "s"} · ${c.chunks} passages` : "Start here"}</small></span>
+      <span class="meta">${c ? esc(c.name) : "Create a course"}</span>
       ${icon("chevron")}
     </button>`;
-  $("#course-btn svg").style.cssText = "width:16px;height:16px;color:var(--ink-3)";
   $("#course-btn").addEventListener("click", (e) => {
     e.stopPropagation();
     if (!c) return newCourseModal();
@@ -165,11 +173,11 @@ export function newCourseModal() {
 
 function renderWelcome(root) {
   root.innerHTML = `
-    <div class="card pad empty" style="max-width:640px;margin:60px auto;padding:48px">
+    <div class="welcome">
       <span class="hand">Hello, scholar ✎</span>
       <h1 class="title">Your notes, <em>but they talk back.</em></h1>
-      <p class="lede" style="margin:10px auto 26px">Upload lecture slides and notes. Marginalia answers from them with citations, writes MCQs and exam papers, quizzes you out loud and maps how concepts connect.</p>
-      <button class="btn primary" id="start">${icon("plus")} Create your first course</button>
+      <p class="lede">Upload your lecture slides. Ask questions, practise MCQs and get exam papers, all from <span class="hl">your own</span> material.</p>
+      <button class="btn primary big" id="start">${icon("plus")} Create your first course</button>
     </div>`;
   $("#start").addEventListener("click", newCourseModal);
 }
@@ -189,9 +197,9 @@ async function loadStatus() {
     const s = state.status.llm;
     const pill = $("#status-pill");
     pill.classList.toggle("online", s.online);
-    pill.innerHTML = `<i class="dot"></i><span>${s.online ? `${esc(s.provider)} · ${esc(s.model)}` : "Offline mode · no API key"}</span>`;
-    pill.title = s.online ? "Answers are written by the language model, grounded in your notes."
-      : "No LLM configured. Everything still works using built-in extractive generators. Add a key in .env for AI-written answers.";
+    pill.innerHTML = `<i></i><span>${s.online ? "AI on" : "Offline"}</span>`;
+    pill.title = s.online ? `AI answers on (${s.provider} · ${s.model}), always grounded in your notes.`
+      : "No AI key set: answers are quoted straight from your notes. Add a key in .env for written answers.";
   } catch { /* server down; views will show errors */ }
 }
 

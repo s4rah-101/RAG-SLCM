@@ -80,7 +80,12 @@ def extract_keyterms(chunks: list[dict], top: int = 40) -> list[dict]:
 
     # Explicitly defined terms get counted (with exact phrase matching) and a big bonus.
     defined = _defined_terms(chunks)
-    headings = {c["title"].strip().lower(): c["title"].strip() for c in chunks if c.get("title", "").strip()}
+    # Slide titles make good topics only when they are short names ("Circular Queue"), not
+    # sentences ("Configuration when stack i meets stack i + 1, ...") or "X: Y" subtitles.
+    headings = {
+        t.lower(): t for t in (c.get("title", "").strip() for c in chunks)
+        if t and len(t.split()) <= 4 and len(t) <= 40 and not re.search(r"[:,()\-–=+\d]", t)
+    }
     defined_keys = set()
     for term in list(defined) + [h for h in headings.values() if h.lower() not in {d.lower() for d in defined}]:
         key = term.lower()

@@ -1,18 +1,18 @@
 // Flashcards: 3D flip deck with "again / got it" self-rating that feeds mastery.
 import { api } from "../api.js";
+import { emptyCourse } from "./home.js";
 import { $, esc, icon, showSource, sourceLabel, toast } from "../ui.js";
 
 export default function cards(root, ctx) {
   if (!ctx.course.docs.length) {
-    root.innerHTML = `<div class="card pad empty"><span class="hand">No cards without notes.</span><p class="muted">Upload material on the Desk first.</p><a class="btn primary" href="#/home">Go to Desk</a></div>`;
-    return;
+    return emptyCourse(root);
   }
   let deck = [], i = 0, results = [], flipped = false;
 
   function setup() {
     root.innerHTML = `
-      <div class="view-head"><div><div class="eyebrow">Revision</div><h1 class="title">Flashcards <em>that know what you miss.</em></h1>
-      <p class="lede">Each card comes from a defining sentence in your notes. Mark one “Again” and it goes into your weak topics.</p></div></div>
+      <div class="view-head"><div><a class="back" href="#/practice">← Practice</a><h1 class="title">Flash<em>cards.</em></h1>
+      <p class="lede">Read the term, recall the idea, flip to check. Cards you miss come back.</p></div></div>
       <div class="card pad setup" style="grid-template-columns:1fr 1fr auto">
         <div class="field"><label>Cards: <b id="cv">12</b></label><input type="range" id="count" min="5" max="30" value="12"></div>
         <div class="field"><label>Focus topic (optional)</label><input class="input" id="topic" list="fc-topics" placeholder="Whole course">

@@ -3,36 +3,32 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Marginalia · RAG-SLCM</title>
+  <title>Inkling · Your slides, answered</title>
   <meta name="description" content="Upload your lecture slides and study from them: grounded answers, MCQs, exam papers, flashcards, viva practice and a concept map." />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%231f1b16'/><rect x='6' y='17' width='20' height='7' rx='2' fill='%23ffe45c'/><text x='16' y='22' text-anchor='middle' font-family='Georgia' font-size='18' font-style='italic' fill='%23f6f1e7'>m</text></svg>" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%231f1b16'/><rect x='6' y='17' width='20' height='7' rx='2' fill='%23ffe45c'/><text x='16' y='22' text-anchor='middle' font-family='Georgia' font-size='18' font-style='italic' fill='%23f6f1e7'>i</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,400;1,9..144,600&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Caveat:wght@500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
-  <div class="app">
-    <aside class="sidebar" id="sidebar">
-      <a class="brand" href="#/home">
-        <span class="brand-mark">m</span>
-        <span class="brand-text"><strong>Marginalia</strong><small>RAG-SLCM study desk</small></span>
-      </a>
-
+  <!-- One simple top bar: brand · 5 tabs · course + settings. On phones the tabs move to a bottom bar. -->
+  <header class="topbar">
+    <a class="brand" href="#/home" aria-label="Inkling home">
+      <span class="brand-mark">i</span>
+      <span class="brand-text">Inkling<small>Your slides, answered</small></span>
+    </a>
+    <nav class="tabs" id="nav" aria-label="Main"></nav>
+    <div class="top-right">
       <div class="course-switch" id="course-switch"></div>
+      <span class="ai-dot" id="status-pill" title="Language model status"></span>
+      <button class="icon-btn" id="theme-toggle" aria-label="Toggle dark mode"></button>
+    </div>
+  </header>
 
-      <nav class="nav" id="nav"></nav>
-
-      <div class="sidebar-foot">
-        <div class="status-pill" id="status-pill" title="Language model status"></div>
-        <button class="icon-btn" id="theme-toggle" aria-label="Toggle dark mode"></button>
-      </div>
-    </aside>
-
-    <main class="main" id="main">
-      <div class="view" id="view"></div>
-    </main>
-  </div>
+  <main class="main" id="main">
+    <div class="view" id="view"></div>
+  </main>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
   <div class="modal-root" id="modal-root"></div>

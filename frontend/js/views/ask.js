@@ -1,5 +1,6 @@
 // Ask your notes: grounded Q&A on ruled paper, with sources pinned in the margin.
 import { api } from "../api.js";
+import { emptyCourse } from "./home.js";
 import { $, $$, esc, highlight, icon, md, showSource, toast, writing } from "../ui.js";
 
 const STYLES = [["default", "Standard"], ["simple", "Explain simply"], ["exam", "Exam answer"], ["bullets", "Bullet notes"]];
@@ -7,8 +8,7 @@ const threads = {}; // per-course conversation, kept while the tab is open
 
 export default function ask(root, ctx) {
   if (!ctx.course.docs.length) {
-    root.innerHTML = `<div class="card pad empty"><span class="hand">Nothing to read yet.</span><p class="muted">Upload notes on the Desk first.</p><a class="btn primary" href="#/home">Go to Desk</a></div>`;
-    return;
+    return emptyCourse(root);
   }
   const thread = (threads[ctx.courseId] ||= []);
   let style = "default";
@@ -17,16 +17,16 @@ export default function ask(root, ctx) {
   const terms = ctx.course.keyterms.map((t) => t.term);
   const suggestions = [
     terms[0] && `What is ${terms[0]}?`,
-    terms[1] && terms[2] && `Difference between ${terms[1]} and ${terms[2]}?`,
-    terms[3] && `Explain ${terms[3]} with an example`,
-    terms[4] && `Why is ${terms[4]} important?`,
+    terms[1] && `Explain ${terms[1]} with an example`,
+    terms[3] && `Why is ${terms[3]} important?`,
+    terms[4] && `Summarise ${terms[4]} in 5 points`,
   ].filter(Boolean);
 
   root.innerHTML = `
     <div class="view-head">
-      <div><div class="eyebrow">Ask your notes</div><h1 class="title">Ask anything, <em>get the page number.</em></h1>
-      <p class="lede">Every answer is built only from your uploads. Click a <button class="cite" tabindex="-1">1</button> to see the exact passage. If it's not in your notes, it says so.</p></div>
-      <button class="btn ghost small" id="clear">${icon("refresh")} New page</button>
+      <div><h1 class="title">Ask <em>your notes.</em></h1>
+      <p class="lede">Answers come only from your files. Tap a <button class="cite" tabindex="-1">1</button> to see the exact slide.</p></div>
+      <button class="btn ghost small" id="clear">${icon("refresh")} New chat</button>
     </div>
     <div class="ask-layout">
       <div class="notebook">

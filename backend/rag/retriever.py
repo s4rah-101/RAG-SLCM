@@ -93,7 +93,10 @@ class CourseIndex:
         covered_tokens = set()
         for h in hits[:3]:
             covered_tokens |= set(tokenize(f"{h.get('title', '')} {h['text']}"))
-        weights = {t: self.bm25.idf(t) if t in self.bm25.df else 2.5 for t in q}
+        # A word that appears nowhere in the notes ("photosynthesis" in an OS course) is the strongest
+        # sign the question is off-syllabus, so it weighs twice as much as the rarest known word.
+        unseen = 2 * self.bm25.idf("\0never-seen")
+        weights = {t: self.bm25.idf(t) if t in self.bm25.df else unseen for t in q}
         lexical = sum(w for t, w in weights.items() if t in covered_tokens) / sum(weights.values())
         if self.semantic is None:
             return round(lexical, 2)

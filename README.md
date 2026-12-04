@@ -1,7 +1,9 @@
-# Marginalia — RAG-SLCM
+# Inkling — your slides, answered
+
+*A RAG-SLCM project.*
 
 **Retrieval-Augmented Generation for Student Learning & Course Management.**
-Upload lecture slides and notes. Marginalia answers questions *only* from them (with slide/page citations),
+Upload lecture slides and notes. Inkling answers questions *only* from them (with slide/page citations),
 writes MCQs and Mid-Sem / End-Sem papers, deals flashcards, runs a spoken viva, and maps how concepts connect.
 
 Works **fully offline with no API key**. Add a free Gemini or Groq key for AI-written answers.
@@ -16,8 +18,8 @@ cd E:\RAG-SLCM\marginalia
 ```
 
 `run.ps1` creates `.venv`, installs `requirements.txt`, copies `.env.example` → `.env`, and opens
-http://127.0.0.1:8765. In VS Code you can also press **F5** (debug config "Marginalia") or run the
-**Run Marginalia** task (`Ctrl+Shift+B`).
+http://127.0.0.1:8765. In VS Code you can also press **F5** (debug config "Inkling") or run the
+**Run Inkling** task (`Ctrl+Shift+B`).
 
 > **Restart after Python changes.** Auto-reload (`--reload`) is left off because on locked-down Windows
 > lab machines the reloader can hang and keep serving old code. Frontend files (`frontend/`) need only
@@ -32,7 +34,7 @@ LLM_PROVIDER=gemini        # or groq | openai | anthropic | ollama
 LLM_API_KEY=your-key-here  # not needed for ollama
 ```
 
-Restart the server. The sidebar pill turns green and shows the provider and model.
+Restart the server. The dot in the top bar turns green and says "AI on" (hover it to see the model).
 
 ---
 
@@ -47,7 +49,7 @@ Restart the server. The sidebar pill turns green and shows the provider and mode
 | **Exam paper** | Class Test (20) / Mid-Sem (30) / End-Sem (50) presets, Bloom's-taxonomy blueprint, optional choice ("any 2 of 3"), **answer key in red pen** with sources, print / save as PDF | Template questions placed by Bloom level and concept importance |
 | **Flashcards** | 3D flip deck; "Again" feeds weak topics | Term → defining sentence |
 | **Viva voce** 🎤 | Examiner reads the question aloud, you answer by **voice** (Web Speech API), get a 0–10 score with covered / missed points and a model answer. Targets your weakest concepts | Keyword-recall grader against the model answer |
-| **Constellation** ✨ | Concept map as an interactive star map: size = importance, links = co-occurrence, colour = your mastery | Same (fully local) |
+| **Concept map** ✨ | Under Progress: concept map as an interactive star map: size = importance, links = co-occurrence, colour = your mastery | Same (fully local) |
 | **Progress** | Accuracy, syllabus coverage, weakest topics (click to drill), timeline | Same |
 
 Supported uploads: **PDF, PPTX (incl. speaker notes & tables), DOCX, MD, TXT**.
@@ -81,8 +83,8 @@ Supported uploads: **PDF, PPTX (incl. speaker notes & tables), DOCX, MD, TXT**.
 1. **Ingestion & chunking**: `ingest.py`, `chunking.py` (add OCR for scanned PDFs).
 2. **Retrieval & evaluation**: `retriever.py`, grounding; build a 30-question test set and measure hit-rate.
 3. **Generation & prompts**: `generators.py`, `llm.py` (MCQ / paper / viva prompts).
-4. **Frontend & UX**: `frontend/` (Desk, Ask, Quiz, Exam).
-5. **Signature features**: Viva, Constellation, Progress (spaced repetition, study planner next).
+4. **Frontend & UX**: `frontend/` (Home, Ask, Practice hub, Exam). Layout: top bar with 5 tabs; on phones the tabs become a bottom bar.
+5. **Signature features**: Viva, Concept map, Progress (spaced repetition, study planner next).
 
 ## Ideas for next steps
 - OCR for scanned slides (Tesseract) and diagrams (a vision model).

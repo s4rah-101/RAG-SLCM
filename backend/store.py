@@ -55,7 +55,16 @@ def save(course: dict) -> None:
         course["version"] = course.get("version", 0) + 1
         tmp = _path(course["id"]).with_suffix(".tmp")
         tmp.write_text(json.dumps(course, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(_path(course["id"]))
+        # On Windows, antivirus or the search indexer can briefly hold the file open,
+        # which makes replace() fail with "Access is denied". Retry for up to ~2 seconds.
+        for attempt in range(20):
+            try:
+                tmp.replace(_path(course["id"]))
+                break
+            except PermissionError:
+                if attempt == 19:
+                    raise
+                time.sleep(0.1)
 
 
 def create(name: str, emoji: str = "📘") -> dict:

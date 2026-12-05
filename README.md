@@ -53,23 +53,45 @@ LLM_API_KEY=your-key-here  # not needed for ollama
 
 ---
 
-## Deploy on Render
+## Deploy on Render (free)
 
-Inkling runs as one always-on web service with a small persistent disk for courses and uploads.
-[`render.yaml`](render.yaml) describes the whole setup, so Render configures it for you.
+Inkling runs on Render's **free** plan, with courses and uploaded PDFs kept in **Supabase
+Storage** (also free). Neither needs a card. [`render.yaml`](render.yaml) describes the setup.
 
-1. Push this repo to GitHub (already done if you cloned it from there).
-2. On [render.com](https://render.com), sign in with GitHub, then **New → Blueprint** and pick this repo.
-3. Render asks for two secrets:
-   - `LLM_API_KEY`: your Gemini key (from [aistudio.google.com/apikey](https://aistudio.google.com/apikey)).
-   - `APP_PASSWORD`: a password for your team. Anyone opening the site must type it once.
-4. Click **Apply**. The first build takes a few minutes; the site is then at
-   `https://inkling-xxxx.onrender.com`. Every push to `main` redeploys automatically.
+**1. Supabase (storage)**
+1. Create a free account at [supabase.com](https://supabase.com) and a **New project**
+   (pick the Singapore or Mumbai region; save the database password somewhere, it isn't needed here).
+2. Open **Project Settings → API Keys** and copy the **secret** key (`sb_secret_…`; on older projects
+   the `service_role` key). Keep it private: it can read and change everything in the project.
+3. Copy the **Project URL** too (`https://xxxx.supabase.co`, shown on the project's home page or under
+   **Project Settings → Data API**).
 
-What's different on the server:
+Inkling creates a private bucket called `inkling` by itself on first start.
 
-| Setting | Meaning |
+**2. Render (the website)**
+1. On [render.com](https://render.com), sign in with GitHub, then **New → Blueprint** and pick this repo.
+2. Fill in the secrets Render asks for:
+
+| Secret | Value |
 |---|---|
+| `LLM_API_KEY` | your Gemini key ([aistudio.google.com/apikey](https://aistudio.google.com/apikey)) |
+| `APP_PASSWORD` | a password for your team; anyone opening the site types it once |
+| `SUPABASE_URL` | the Project URL from Supabase |
+| `SUPABASE_SERVICE_KEY` | the secret key from Supabase |
+
+3. Click **Apply**. The first build takes a few minutes; the site is then at
+   `https://inkling-xxxx.onrender.com`. Every push to `main` redeploys.
+
+Good to know:
+- The free server **sleeps after 15 minutes** without visitors. The next visit takes about a minute
+  to wake it, so open the site a minute before a demo. Nothing is lost while it sleeps.
+- Supabase **pauses free projects after a week without use**. Data stays; un-pause it from the
+  Supabase dashboard. Free storage is 1 GB, with files up to 50 MB.
+- On the server the AI key is read-only (`LOCK_AI_SETTINGS=1`): it comes only from Render's settings.
+- Everyone on the site shares the same courses; there are no per-user accounts.
+- On your laptop nothing changes: without `SUPABASE_URL` the app keeps using the local `data/` folder.
+
+---|---|
 | `APP_PASSWORD` | Turns on the sign-in page (see `backend/auth.py`). Changing it signs everyone out. |
 | `LOCK_AI_SETTINGS=1` | The AI key comes only from Render's environment; the Connect AI dialog becomes read-only. |
 | `DATA_DIR=/var/data` | Courses and PDFs are saved on the persistent disk, so they survive restarts and deploys. |

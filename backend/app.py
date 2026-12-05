@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
+import tempfile
 import time
 from pathlib import Path
 
@@ -246,40 +246,41 @@ def make_pack_part(cid: str, part: str, fresh: bool = False):
 
 
 # ------------------------------------------------------------------ documents
+def _extract_bytes(data: bytes, name: str):
+    """ingest.extract() reads from a file path, so give it a temporary copy of the upload."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        path = Path(tmp) / f"upload{Path(name).suffix.lower()}"
+        path.write_bytes(data)
+        return extract(path, name)
+
+
 @app.post("/api/courses/{cid}/documents")
 async def upload(cid: str, files: list[UploadFile] = File(...)):
     course = course_or_404(cid)
-    folder = store.UPLOADS / cid
-    folder.mkdir(exist_ok=True)
     results = []
     for f in files:
         name = Path(f.filename or "upload").name
-        doc_id = store.new_id()
-        dest = folder / f"{doc_id}{Path(name).suffix.lower()}"
-        with dest.open("wb") as out:
-            shutil.copyfileobj(f.file, out)
-        if dest.stat().st_size > MAX_UPLOAD_MB * 1024 * 1024:
-            dest.unlink()
+        ext = Path(name).suffix.lower().lstrip(".")
+        data = await f.read()
+        if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
             results.append({"name": name, "error": f"Larger than {MAX_UPLOAD_MB} MB"})
             continue
-        if any(d["name"] == name and d["size"] == dest.stat().st_size for d in course["docs"]):
-            dest.unlink()
+        if any(d["name"] == name and d["size"] == len(data) for d in course["docs"]):
             results.append({"name": name, "error": "Already in this course"})
             continue
         try:
-            sections = extract(dest, name)
+            sections = _extract_bytes(data, name)
         except IngestError as exc:
-            dest.unlink(missing_ok=True)
             results.append({"name": name, "error": str(exc)})
             continue
         except Exception as exc:  # corrupt file etc.
-            dest.unlink(missing_ok=True)
             results.append({"name": name, "error": f"Could not read file: {exc}"})
             continue
+        doc_id = store.new_id()
         chunks = chunk_sections(sections, doc_id)
-        course["docs"].append({"id": doc_id, "name": name, "ext": Path(name).suffix.lower().lstrip("."),
-                               "size": dest.stat().st_size, "sections": len(sections),
-                               "uploaded": time.time(), "chunks": chunks})
+        store.save_upload(cid, doc_id, ext, data)  # keep the original, for re-reading later
+        course["docs"].append({"id": doc_id, "name": name, "ext": ext, "size": len(data),
+                               "sections": len(sections), "uploaded": time.time(), "chunks": chunks})
         store.log(course, "upload", name)
         results.append({"name": name, "ok": True, "sections": len(sections), "chunks": len(chunks)})
     course["docs_version"] = course.get("docs_version", 0) + 1
@@ -290,9 +291,9 @@ async def upload(cid: str, files: list[UploadFile] = File(...)):
 @app.delete("/api/courses/{cid}/documents/{doc_id}")
 def delete_document(cid: str, doc_id: str):
     course = course_or_404(cid)
+    for doc in [d for d in course["docs"] if d["id"] == doc_id]:
+        store.delete_upload(cid, doc)
     course["docs"] = [d for d in course["docs"] if d["id"] != doc_id]
-    for f in (store.UPLOADS / cid).glob(f"{doc_id}.*"):
-        f.unlink()
     course["docs_version"] = course.get("docs_version", 0) + 1
     store.save(course)
     return {"ok": True}
@@ -303,10 +304,10 @@ def reindex(cid: str):
     """Re-read every stored file with the current ingest code (after improving ingest.py)."""
     course = course_or_404(cid)
     for doc in course["docs"]:
-        stored = next((store.UPLOADS / cid).glob(f"{doc['id']}.*"), None)
-        if stored is None:
+        data = store.read_upload(cid, doc)
+        if data is None:
             continue
-        sections = extract(stored, doc["name"])
+        sections = _extract_bytes(data, doc["name"])
         doc["chunks"] = chunk_sections(sections, doc["id"])
         doc["sections"] = len(sections)
     course["docs_version"] = course.get("docs_version", 0) + 1

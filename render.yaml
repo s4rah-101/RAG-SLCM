@@ -1,11 +1,15 @@
 # Render Blueprint for Inkling. On render.com: New > Blueprint > pick this GitHub repo.
-# Render reads this file, creates the web service and its disk, and asks for the two secrets
-# marked `sync: false` (they are typed into Render, never stored in git).
+# Render reads this file, creates the web service, and asks for the secrets marked
+# `sync: false` (they are typed into Render, never stored in git).
+#
+# Free plan: no card needed. The free server's own disk is wiped on every restart, so
+# courses and uploaded PDFs are kept in Supabase Storage instead (free, see README).
+# The free server sleeps after 15 minutes without visitors; the next visit wakes it (~1 min).
 services:
   - type: web
     name: inkling
     runtime: python
-    plan: starter            # a persistent disk needs a paid instance (Starter, about $7/month)
+    plan: free
     region: singapore        # closest Render region to India
     buildCommand: pip install -r requirements.txt
     # --proxy-headers + --forwarded-allow-ips: Render's proxy serves HTTPS, so the app sees
@@ -13,20 +17,18 @@ services:
     startCommand: uvicorn app:app --app-dir backend --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
     healthCheckPath: /api/health
     autoDeploy: true         # every push to main redeploys
-    disk:
-      name: inkling-data
-      mountPath: /var/data   # courses and uploaded PDFs live here and survive redeploys
-      sizeGB: 1
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
-      - key: DATA_DIR
-        value: /var/data
       - key: LOCK_AI_SETTINGS  # the AI key can't be changed from the website
         value: "1"
       - key: LLM_PROVIDER
         value: gemini
-      - key: LLM_API_KEY       # your Gemini key: typed into Render when creating the Blueprint
+      - key: LLM_API_KEY       # your Gemini key
         sync: false
       - key: APP_PASSWORD      # the site password your team uses to sign in
+        sync: false
+      - key: SUPABASE_URL      # Supabase > Project Settings > API > Project URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY  # Supabase > Project Settings > API Keys > secret key
         sync: false

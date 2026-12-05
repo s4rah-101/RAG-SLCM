@@ -124,13 +124,15 @@ function renderSwitch() {
     menu.className = "course-menu";
     menu.innerHTML = state.courses.map((x) =>
       `<button data-id="${x.id}" class="${x.id === state.courseId ? "active" : ""}"><span>${esc(x.emoji)}</span><span style="flex:1">${esc(x.name)}</span><small class="muted">${x.docs}</small></button>`).join("") +
-      `<hr><button data-new>${icon("plus").replace("<svg", '<svg style="width:16px;height:16px"')} New course</button>`;
+      `<hr><button data-rename>${icon("edit").replace("<svg", '<svg style="width:16px;height:16px"')} Rename this course</button>` +
+      `<button data-new>${icon("plus").replace("<svg", '<svg style="width:16px;height:16px"')} New course</button>`;
     el.append(menu);
     menu.addEventListener("click", async (ev) => {
       const b = ev.target.closest("button");
       if (!b) return;
       menu.remove();
       if (b.dataset.new !== undefined) return newCourseModal();
+      if (b.dataset.rename !== undefined) return renameCourseModal();
       state.courseId = b.dataset.id;
       await loadCourse();
       render();
@@ -139,16 +141,20 @@ function renderSwitch() {
   });
 }
 
-export function newCourseModal() {
-  let emoji = EMOJIS[0];
+export const renameCourseModal = () => newCourseModal(state.course);
+
+// Create a course, or rename `existing` when it is given.
+export function newCourseModal(existing = null) {
+  let emoji = existing?.emoji || EMOJIS[0];
+  if (!EMOJIS.includes(emoji)) emoji = EMOJIS[0];
   modal(`
-    <div class="eyebrow">New notebook</div>
-    <h3>Create a course</h3>
+    <div class="eyebrow">${existing ? "Course settings" : "New notebook"}</div>
+    <h3>${existing ? "Rename course" : "Create a course"}</h3>
     <p class="muted" style="margin:0 0 16px">One course per subject keeps answers focused on the right slides.</p>
-    <div class="field"><label for="cname">Course name</label><input class="input" id="cname" placeholder="e.g. Data Structures" maxlength="80"></div>
-    <div class="field" style="margin-top:14px"><label>Cover</label><div class="emoji-pick">${EMOJIS.map((e, i) => `<button data-e="${e}" class="${i ? "" : "on"}">${e}</button>`).join("")}</div></div>
+    <div class="field"><label for="cname">Course name</label><input class="input" id="cname" placeholder="e.g. Data Structures" maxlength="80" value="${existing ? esc(existing.name) : ""}"></div>
+    <div class="field" style="margin-top:14px"><label>Cover</label><div class="emoji-pick">${EMOJIS.map((e) => `<button data-e="${e}" class="${e === emoji ? "on" : ""}">${e}</button>`).join("")}</div></div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:22px">
-      ${state.courseId ? '<button class="btn ghost" data-close>Cancel</button>' : ""}<button class="btn primary" id="create">Create course</button></div>`,
+      ${state.courseId ? '<button class="btn ghost" data-close>Cancel</button>' : ""}<button class="btn primary" id="create">${existing ? "Save" : "Create course"}</button></div>`,
   (root, close) => {
     const input = $("#cname", root);
     input.focus();
@@ -159,6 +165,15 @@ export function newCourseModal() {
     const submit = async () => {
       const name = input.value.trim();
       if (!name) { input.focus(); return toast("Give the course a name"); }
+      if (existing) {
+        await api.renameCourse(existing.id, name, emoji);
+        const entry = state.courses.find((x) => x.id === existing.id);
+        if (entry) Object.assign(entry, { name, emoji });
+        close();
+        await loadCourse();
+        render();
+        return toast("Course renamed");
+      }
       const course = await api.createCourse(name, emoji);
       state.courses.unshift({ id: course.id, name: course.name, emoji: course.emoji, docs: 0 });
       state.courseId = course.id;

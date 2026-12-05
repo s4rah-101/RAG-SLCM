@@ -2,7 +2,7 @@
 // An empty course shows a 3-step onboarding with one big upload area instead.
 import { api } from "../api.js";
 import { $, $$, esc, hlFor, icon, modal, toast } from "../ui.js";
-import { deleteCurrentCourse } from "../app.js";
+import { deleteCurrentCourse, renameCourseModal } from "../app.js";
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -51,7 +51,7 @@ export default async function home(root, ctx) {
         <div id="upload-status"></div>
         <div class="docs">${c.docs.map(docRow).join("")}</div>
         <p class="drop-hint muted">${icon("upload")} Drop PDF, PPTX, DOCX or TXT files anywhere on this card</p>
-        <button class="link danger" id="del-course">Delete this course</button>
+        <div class="course-actions"><button class="link" id="rename-course">Rename course</button><button class="link danger" id="del-course">Delete this course</button></div>
       </section>
       <section class="card pad">
         <div class="row-head"><h2 class="sub">Key concepts</h2><a class="link" href="#/map">See the map →</a></div>
@@ -87,6 +87,7 @@ export default async function home(root, ctx) {
     }));
   }));
 
+  $("#rename-course", root).addEventListener("click", () => renameCourseModal());
   $("#del-course", root).addEventListener("click", () => {
     modal(`<h3>Delete “${esc(c.name)}”?</h3><p class="muted">This permanently deletes the course, its ${c.docs.length} files and all practice history. It can't be undone.</p>
       <div class="modal-actions"><button class="btn ghost" data-close>Keep it</button><button class="btn primary danger-fill" id="yes">Delete course</button></div>`,

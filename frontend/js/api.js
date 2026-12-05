@@ -19,6 +19,7 @@ export const api = {
   presets: () => request("GET", "/api/presets"),
   courses: () => request("GET", "/api/courses"),
   createCourse: (name, emoji) => request("POST", "/api/courses", { name, emoji }),
+  renameCourse: (id, name, emoji) => request("PATCH", c(id), { name, emoji }),
   deleteCourse: (id) => request("DELETE", c(id)),
   course: (id) => request("GET", c(id)),
   upload: (id, files) => {

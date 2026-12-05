@@ -126,6 +126,17 @@ def create_course(body: NewCourse):
     return store.create(body.name, body.emoji)
 
 
+@app.patch("/api/courses/{cid}")
+def rename_course(cid: str, body: NewCourse):
+    course = course_or_404(cid)
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(400, "Give the course a name")
+    course["name"], course["emoji"] = name[:80], body.emoji or course.get("emoji", "📘")
+    store.save(course)
+    return {"id": cid, "name": course["name"], "emoji": course["emoji"]}
+
+
 @app.delete("/api/courses/{cid}")
 def delete_course(cid: str):
     course_or_404(cid)

@@ -227,6 +227,9 @@ a.sticker:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--s
 .link:hover { text-decoration: underline; }
 .link.danger { color: var(--ink-3); font-weight: 500; font-size: 12.5px; }
 .link.danger:hover { color: var(--bad); }
+.course-actions { display: flex; gap: 18px; margin-top: 14px; }
+.course-actions .link:not(.danger) { color: var(--ink-3); font-weight: 500; font-size: 12.5px; }
+.course-actions .link:not(.danger):hover { color: var(--pen); }
 .btn.big { padding: 14px 22px; font-size: 15.5px; border-radius: 14px; }
 .btn.danger-fill { background: var(--bad); border-color: var(--bad); color: #fff; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }

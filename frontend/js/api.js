@@ -6,6 +6,8 @@ async function request(method, url, body, isForm = false) {
     else { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
   }
   const res = await fetch(url, opts);
+  // Signed out (the site has a password and the cookie expired): back to the sign-in page.
+  if (res.status === 401 && url !== "/api/login") { location.href = "/login.html"; return new Promise(() => {}); }
   let data = null;
   try { data = await res.json(); } catch { /* empty body */ }
   if (!res.ok) throw new Error((data && (data.detail || data.error)) || `Request failed (${res.status})`);
@@ -16,6 +18,7 @@ const c = (id) => `/api/courses/${id}`;
 
 export const api = {
   status: () => request("GET", "/api/status"),
+  logout: () => request("POST", "/api/logout"),
   presets: () => request("GET", "/api/presets"),
   courses: () => request("GET", "/api/courses"),
   createCourse: (name, emoji) => request("POST", "/api/courses", { name, emoji }),

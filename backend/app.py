@@ -3,6 +3,7 @@
     .venv\\Scripts\\python -m uvicorn app:app --app-dir backend --port 8765
 
 All endpoints live under /api; the frontend is served as static files at /.
+On a public server set APP_PASSWORD (site password, see auth.py) and LOCK_AI_SETTINGS=1.
 """
 from __future__ import annotations
 
@@ -17,16 +18,19 @@ from dotenv import load_dotenv
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(ENV_FILE)
 
-from fastapi import FastAPI, File, HTTPException, UploadFile  # noqa: E402
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile  # noqa: E402
+from fastapi.responses import JSONResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
+import auth  # noqa: E402
 import store  # noqa: E402
 from rag import generators, llm  # noqa: E402
 from rag.chunking import chunk_sections  # noqa: E402
 from rag.ingest import IngestError, extract  # noqa: E402
 
 app = FastAPI(title="Inkling - RAG-SLCM")
+app.middleware("http")(auth.middleware)
 FRONTEND = store.ROOT / "frontend"
 MAX_UPLOAD_MB = 40
 
@@ -49,15 +53,50 @@ def index_with_docs(cid: str, doc_ids: list[str] | None = None):
     return idx
 
 
-# ------------------------------------------------------------------ status & courses
+# ------------------------------------------------------------------ status, health, sign-in
 @app.get("/api/status")
 def status():
-    return {"llm": llm.describe(), "semantic": os.getenv("SEMANTIC_SEARCH") == "1"}
+    return {"llm": llm.describe(), "semantic": os.getenv("SEMANTIC_SEARCH") == "1",
+            "auth": auth.enabled(), "ai_locked": ai_locked()}
+
+
+@app.get("/api/health")
+def health():  # for the host's health check; open even when a password is set
+    return {"ok": True}
+
+
+class Login(BaseModel):
+    password: str
+
+
+@app.post("/api/login")
+def login(body: Login, request: Request):
+    if auth.enabled() and not auth.password_ok(body.password):
+        time.sleep(1)  # makes guessing the password slow
+        raise HTTPException(401, "That's not the password.")
+    response = JSONResponse({"ok": True})
+    auth.set_cookie(response, request)
+    return response
+
+
+@app.post("/api/logout")
+def logout():
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(auth.COOKIE)
+    return response
 
 
 # ------------------------------------------------------------------ connect an AI (API key)
 # The key is typed into the app once, tested, then saved to the local .env file (never to git,
-# never sent back to the browser in full). This server only listens on 127.0.0.1.
+# never sent back to the browser in full). On a public server set LOCK_AI_SETTINGS=1: the key
+# then comes only from the host's environment variables and nobody can change it from the app.
+def ai_locked() -> bool:
+    return os.getenv("LOCK_AI_SETTINGS", "") == "1"
+
+
+def _refuse_if_locked() -> None:
+    if ai_locked():
+        raise HTTPException(403, "The AI key on this site is set by the admin in the server settings.")
 class LLMSettings(BaseModel):
     provider: str
     api_key: str = ""  # empty = keep the key already saved
@@ -82,11 +121,12 @@ def llm_settings():
     key = os.getenv("LLM_API_KEY", "").strip()
     return {"provider": llm.provider(), "model": os.getenv("LLM_MODEL", "").strip(),
             "has_key": bool(key), "key_hint": f"…{key[-4:]}" if len(key) > 8 else "",
-            "providers": llm.PROVIDERS, **llm.describe()}
+            "providers": llm.PROVIDERS, "locked": ai_locked(), **llm.describe()}
 
 
 @app.post("/api/settings/llm")
 def connect_llm(body: LLMSettings):
+    _refuse_if_locked()
     provider = body.provider.strip().lower()
     if provider not in llm.PROVIDERS:
         raise HTTPException(400, "Unknown AI provider.")
@@ -109,6 +149,7 @@ def connect_llm(body: LLMSettings):
 
 @app.delete("/api/settings/llm")
 def disconnect_llm():
+    _refuse_if_locked()
     os.environ["LLM_API_KEY"] = ""
     _save_env({"LLM_API_KEY": ""})
     return llm.describe()

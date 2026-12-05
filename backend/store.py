@@ -6,6 +6,7 @@ Swap for MongoDB/SQLite later without touching the RAG code.
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import uuid
@@ -14,7 +15,9 @@ from pathlib import Path
 from rag.retriever import CourseIndex
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "data"
+# Where courses and uploads are kept. Locally: ./data. On a server, point DATA_DIR at a
+# persistent disk (e.g. /var/data on Render) so files survive restarts and deploys.
+DATA = Path(os.getenv("DATA_DIR") or ROOT / "data")
 COURSES = DATA / "courses"
 UPLOADS = DATA / "uploads"
 for folder in (COURSES, UPLOADS):

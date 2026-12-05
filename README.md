@@ -53,6 +53,33 @@ LLM_API_KEY=your-key-here  # not needed for ollama
 
 ---
 
+## Deploy on Render
+
+Inkling runs as one always-on web service with a small persistent disk for courses and uploads.
+[`render.yaml`](render.yaml) describes the whole setup, so Render configures it for you.
+
+1. Push this repo to GitHub (already done if you cloned it from there).
+2. On [render.com](https://render.com), sign in with GitHub, then **New → Blueprint** and pick this repo.
+3. Render asks for two secrets:
+   - `LLM_API_KEY`: your Gemini key (from [aistudio.google.com/apikey](https://aistudio.google.com/apikey)).
+   - `APP_PASSWORD`: a password for your team. Anyone opening the site must type it once.
+4. Click **Apply**. The first build takes a few minutes; the site is then at
+   `https://inkling-xxxx.onrender.com`. Every push to `main` redeploys automatically.
+
+What's different on the server:
+
+| Setting | Meaning |
+|---|---|
+| `APP_PASSWORD` | Turns on the sign-in page (see `backend/auth.py`). Changing it signs everyone out. |
+| `LOCK_AI_SETTINGS=1` | The AI key comes only from Render's environment; the Connect AI dialog becomes read-only. |
+| `DATA_DIR=/var/data` | Courses and PDFs are saved on the persistent disk, so they survive restarts and deploys. |
+
+Cost: a persistent disk needs Render's **Starter** instance (about $7/month) plus about $0.25/month
+for the 1 GB disk. Render's free instances have no disk, so uploads would be lost on every restart.
+Everyone on the site shares the same courses; there are no per-user accounts.
+
+---
+
 ## Features
 
 | Feature | What it does | Without an API key |

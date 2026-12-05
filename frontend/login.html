@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sign in · Inkling</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%231f1b16'/><rect x='6' y='17' width='20' height='7' rx='2' fill='%23ffe45c'/><text x='16' y='22' text-anchor='middle' font-family='Georgia' font-size='18' font-style='italic' fill='%23f6f1e7'>i</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,600&family=Instrument+Sans:wght@400;600&family=Caveat:wght@700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script>try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
+  <style>
+    .login { max-width: 420px; margin: 12vh auto 0; padding: 0 20px; text-align: center; }
+    .login .brand-mark { margin: 0 auto 14px; width: 54px; height: 54px; font-size: 30px; }
+    .login form { text-align: left; margin-top: 22px; display: grid; gap: 14px; }
+    .login .btn { justify-content: center; }
+  </style>
+</head>
+<!-- Shown only when the site has a password (APP_PASSWORD on the server). -->
+<body>
+  <main class="login">
+    <span class="brand-mark">i</span>
+    <span class="hand">Welcome back ✎</span>
+    <h1 class="title">Inkling</h1>
+    <p class="lede">This study space is private. Enter the password your team shared with you.</p>
+    <form class="card pad" id="f">
+      <div class="field"><label for="pw">Password</label>
+        <input class="input" id="pw" type="password" autocomplete="current-password" required autofocus></div>
+      <div id="msg"></div>
+      <button class="btn primary big" id="go" type="submit">Sign in</button>
+    </form>
+  </main>
+  <script>
+    document.getElementById("f").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const go = document.getElementById("go"), msg = document.getElementById("msg");
+      go.disabled = true; go.textContent = "Checking…"; msg.innerHTML = "";
+      const res = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: document.getElementById("pw").value }) });
+      if (res.ok) { location.href = "/"; return; }
+      const data = await res.json().catch(() => ({}));
+      msg.innerHTML = '<div class="guard"></div>';
+      msg.firstChild.textContent = data.detail || "Couldn't sign in.";
+      go.disabled = false; go.textContent = "Sign in";
+    });
+  </script>
+</body>
+</html>

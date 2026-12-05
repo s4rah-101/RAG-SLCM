@@ -128,7 +128,8 @@ function renderSwitch() {
     menu.innerHTML = state.courses.map((x) =>
       `<button data-id="${x.id}" class="${x.id === state.courseId ? "active" : ""}"><span>${esc(x.emoji)}</span><span style="flex:1">${esc(x.name)}</span><small class="muted">${x.docs}</small></button>`).join("") +
       `<hr><button data-rename>${icon("edit").replace("<svg", '<svg style="width:16px;height:16px"')} Rename this course</button>` +
-      `<button data-new>${icon("upload").replace("<svg", '<svg style="width:16px;height:16px"')} Upload a new PDF</button>`;
+      `<button data-new>${icon("upload").replace("<svg", '<svg style="width:16px;height:16px"')} Upload a new PDF</button>` +
+      (state.status?.auth ? `<hr><button data-logout>${icon("x").replace("<svg", '<svg style="width:16px;height:16px"')} Sign out</button>` : "");
     el.append(menu);
     menu.addEventListener("click", async (ev) => {
       const b = ev.target.closest("button");
@@ -136,6 +137,7 @@ function renderSwitch() {
       menu.remove();
       if (b.dataset.new !== undefined) return go("new");
       if (b.dataset.rename !== undefined) return renameCourseModal();
+      if (b.dataset.logout !== undefined) { await api.logout(); location.href = "/login.html"; return; }
       state.courseId = b.dataset.id;
       await loadCourse();
       render();
@@ -231,6 +233,7 @@ $("#status-pill").addEventListener("click", () => connectAI());
 
 export async function connectAI() {
   const s = await api.llmSettings();
+  if (s.locked) return aiLockedModal(s);
   let provider = s.provider && s.providers[s.provider] ? s.provider : "gemini";
   modal(`
     <div class="eyebrow">AI connection</div>
@@ -285,6 +288,18 @@ export async function connectAI() {
     });
     key.focus();
   });
+}
+
+// On a shared server the key is set by the admin (LOCK_AI_SETTINGS=1), so it can't be changed here.
+function aiLockedModal(s) {
+  modal(`
+    <div class="eyebrow">AI connection</div>
+    <h3>${s.online ? "AI is connected" : "AI is not connected"}</h3>
+    <p class="muted" style="margin:0 0 12px">${s.online
+      ? `This site uses <b>${esc(s.providers[s.provider]?.label || s.provider)}</b> · ${esc(s.model)}. Answers still come only from your notes.`
+      : "Answers are quoted straight from your notes until an AI key is added."}</p>
+    <p class="muted" style="margin:0">The key on this site is managed by whoever runs it, in the server's settings, so nobody can see or change it from here.</p>
+    <div class="modal-actions"><button class="btn primary" data-close>OK</button></div>`);
 }
 
 window.addEventListener("hashchange", render);

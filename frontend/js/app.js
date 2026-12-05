@@ -74,6 +74,7 @@ async function render() {
   const ctx = {
     courseId: state.courseId, course: state.course, status: state.status, params, go,
     refresh: async () => { await loadCourse(); },
+    connectAI,
     onLeave: (fn) => { state.cleanup = fn; },
   };
   try {
@@ -144,7 +145,7 @@ export function newCourseModal() {
     <div class="eyebrow">New notebook</div>
     <h3>Create a course</h3>
     <p class="muted" style="margin:0 0 16px">One course per subject keeps answers focused on the right slides.</p>
-    <div class="field"><label for="cname">Course name</label><input class="input" id="cname" placeholder="e.g. Operating Systems (CSE 2201)" maxlength="80"></div>
+    <div class="field"><label for="cname">Course name</label><input class="input" id="cname" placeholder="e.g. Data Structures" maxlength="80"></div>
     <div class="field" style="margin-top:14px"><label>Cover</label><div class="emoji-pick">${EMOJIS.map((e, i) => `<button data-e="${e}" class="${i ? "" : "on"}">${e}</button>`).join("")}</div></div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:22px">
       ${state.courseId ? '<button class="btn ghost" data-close>Cancel</button>' : ""}<button class="btn primary" id="create">Create course</button></div>`,
@@ -190,17 +191,76 @@ export async function deleteCurrentCourse() {
   render();
 }
 
-// ------------------------------------------------------------ status
+// ------------------------------------------------------------ AI status + "Connect AI" dialog
 async function loadStatus() {
   try {
     state.status = await api.status();
     const s = state.status.llm;
     const pill = $("#status-pill");
     pill.classList.toggle("online", s.online);
-    pill.innerHTML = `<i></i><span>${s.online ? "AI on" : "Offline"}</span>`;
-    pill.title = s.online ? `AI answers on (${s.provider} · ${s.model}), always grounded in your notes.`
-      : "No AI key set: answers are quoted straight from your notes. Add a key in .env for written answers.";
+    pill.innerHTML = `<i></i><span>${s.online ? "AI on" : "Connect AI"}</span>`;
+    pill.title = s.online ? `AI connected: ${s.provider} · ${s.model}. Click to change.`
+      : "No AI connected: answers are quoted straight from your notes. Click to add your API key.";
   } catch { /* server down; views will show errors */ }
+}
+$("#status-pill").addEventListener("click", () => connectAI());
+
+export async function connectAI() {
+  const s = await api.llmSettings();
+  let provider = s.provider && s.providers[s.provider] ? s.provider : "gemini";
+  modal(`
+    <div class="eyebrow">AI connection</div>
+    <h3>Connect your AI</h3>
+    <p class="muted" style="margin:0 0 16px">Inkling still answers <b>only from your notes</b>; the AI just writes the answer in proper sentences. Pick a provider and paste your API key. Gemini and Groq have free keys.</p>
+    <div class="field"><label>Provider</label><div class="prov-pick" id="prov"></div></div>
+    <div class="field" style="margin-top:14px">
+      <label for="akey" style="display:flex;justify-content:space-between">API key <a id="getkey" target="_blank" rel="noopener">Get a key ↗</a></label>
+      <input class="input" id="akey" type="password" autocomplete="off" spellcheck="false">
+      <small class="muted" id="keynote"></small>
+    </div>
+    <details class="adv"><summary>Advanced: choose a model</summary>
+      <input class="input" id="amodel" placeholder="Leave empty for the default" value="${esc(s.model)}"></details>
+    <div id="cstatus"></div>
+    <div class="modal-actions">
+      ${s.online ? '<button class="btn ghost danger" id="disc" style="margin-right:auto">Disconnect</button>' : ""}
+      <button class="btn ghost" data-close>Cancel</button>
+      <button class="btn primary" id="go">${icon("sparkle")} Connect &amp; test</button></div>`,
+  (root, close) => {
+    const key = $("#akey", root), status = $("#cstatus", root);
+    const draw = () => {
+      $("#prov", root).innerHTML = Object.entries(s.providers).map(([id, p]) =>
+        `<button data-p="${id}" class="${id === provider ? "on" : ""}">${esc(p.label)}${p.free ? '<small>free</small>' : ""}</button>`).join("");
+      const info = s.providers[provider];
+      $("#getkey", root).href = info.key_url;
+      $("#getkey", root).textContent = provider === "ollama" ? "Install Ollama ↗" : "Get a key ↗";
+      const keep = s.has_key && provider === s.provider;
+      key.disabled = provider === "ollama";
+      key.placeholder = provider === "ollama" ? "No key needed for Ollama" : keep ? `Saved key ${s.key_hint} · leave empty to keep it` : "Paste your API key here";
+      $("#keynote", root).textContent = provider === "ollama" ? "Ollama must be running on this computer." : "Saved only in the .env file on this computer, never uploaded to GitHub.";
+    };
+    draw();
+    $("#prov", root).addEventListener("click", (e) => { const b = e.target.closest("[data-p]"); if (b) { provider = b.dataset.p; draw(); key.focus(); } });
+    const go = async () => {
+      const btn = $("#go", root);
+      btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Testing your key…';
+      status.innerHTML = "";
+      try {
+        const r = await api.connectLLM(provider, key.value, $("#amodel", root).value);
+        close();
+        toast(`AI connected: ${r.provider} · ${r.model} ✓`);
+        await loadStatus(); render();
+      } catch (e) {
+        status.innerHTML = `<div class="guard" style="margin-top:14px">${esc(e.message)}</div>`;
+        btn.disabled = false; btn.innerHTML = `${icon("sparkle")} Connect &amp; test`;
+      }
+    };
+    $("#go", root).addEventListener("click", go);
+    key.addEventListener("keydown", (e) => e.key === "Enter" && go());
+    $("#disc", root)?.addEventListener("click", async () => {
+      await api.disconnectLLM(); close(); toast("AI disconnected"); await loadStatus(); render();
+    });
+    key.focus();
+  });
 }
 
 window.addEventListener("hashchange", render);

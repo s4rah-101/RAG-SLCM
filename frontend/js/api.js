@@ -27,7 +27,9 @@ export const api = {
     return request("POST", `${c(id)}/documents`, form, true);
   },
   deleteDoc: (id, docId) => request("DELETE", `${c(id)}/documents/${docId}`),
-  loadSample: (id) => request("POST", `${c(id)}/sample`),
+  llmSettings: () => request("GET", "/api/settings/llm"),
+  connectLLM: (provider, api_key, model = "") => request("POST", "/api/settings/llm", { provider, api_key, model }),
+  disconnectLLM: () => request("DELETE", "/api/settings/llm"),
   chunk: (id, chunkId) => request("GET", `${c(id)}/chunks/${chunkId}`),
   ask: (id, question, history, style) => request("POST", `${c(id)}/ask`, { question, history, style }),
   mcq: (id, body) => request("POST", `${c(id)}/mcq`, body),

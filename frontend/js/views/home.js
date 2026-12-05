@@ -33,6 +33,7 @@ export default async function home(root, ctx) {
         <input id="askq" autocomplete="off" placeholder="e.g. ${esc(tries[0] || "Explain the main idea of lecture 1")}" aria-label="Ask a question about your notes">
         <button class="btn primary" type="submit">Ask ${icon("arrow")}</button>
       </form>
+      ${ctx.status?.llm?.online ? "" : `<button class="ai-banner" id="connect">${icon("sparkle")}<span><b>Connect your AI key</b> to get written answers, MCQs and papers. Right now answers are quoted straight from your notes.</span><span class="go">Connect →</span></button>`}
       ${tries.length ? `<div class="try"><span class="muted">Try</span>${tries.map((t) => `<button class="chip" data-try="${esc(t)}">${esc(t)}</button>`).join("")}</div>` : ""}
     </section>
 
@@ -67,6 +68,7 @@ export default async function home(root, ctx) {
     if (!q) return askq.focus();
     ctx.go("ask", { q });
   });
+  $("#connect", root)?.addEventListener("click", () => ctx.connectAI());
   $$("[data-try]", root).forEach((b) => b.addEventListener("click", () => ctx.go("ask", { q: b.dataset.try })));
   $$("[data-term]", root).forEach((b) => b.addEventListener("click", () => ctx.go("ask", { q: `What is ${b.dataset.term}?` })));
 
@@ -111,14 +113,10 @@ function onboarding(root, ctx) {
         <li><b>2</b><span><strong>Ask</strong>anything, get page numbers</span></li>
         <li><b>3</b><span><strong>Practise</strong>MCQs, papers, viva</span></li>
       </ol>
-      <button class="link" id="sample">No slides handy? Try a sample lecture</button>
+      ${ctx.status?.llm?.online ? "" : `<button class="link" id="connect">${icon("sparkle")} Connect your AI key for written answers</button>`}
     </section>`;
   wireUpload(root, ctx, $("#drop", root));
-  $("#sample", root).addEventListener("click", async (e) => {
-    e.target.disabled = true; e.target.textContent = "Loading sample…";
-    try { await api.loadSample(ctx.courseId); await ctx.refresh(); toast("Sample lecture loaded"); home(root, ctx); }
-    catch (err) { toast(err.message, "error"); e.target.disabled = false; }
-  });
+  $("#connect", root)?.addEventListener("click", () => ctx.connectAI());
 }
 
 // Upload by file picker or drag-and-drop onto `zone`.

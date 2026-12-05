@@ -1,11 +1,12 @@
 """Inkling API (FastAPI). Run from the project root:
 
-    .venv\\Scripts\\python -m uvicorn app:app --app-dir backend --reload --port 8000
+    .venv\\Scripts\\python -m uvicorn app:app --app-dir backend --port 8765
 
 All endpoints live under /api; the frontend is served as static files at /.
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import time
@@ -13,7 +14,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(ENV_FILE)
 
 from fastapi import FastAPI, File, HTTPException, UploadFile  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
@@ -26,7 +28,6 @@ from rag.ingest import IngestError, extract  # noqa: E402
 
 app = FastAPI(title="Inkling - RAG-SLCM")
 FRONTEND = store.ROOT / "frontend"
-SAMPLES = store.ROOT / "samples"
 MAX_UPLOAD_MB = 40
 
 
@@ -48,8 +49,66 @@ def index_with_docs(cid: str):
 # ------------------------------------------------------------------ status & courses
 @app.get("/api/status")
 def status():
-    import os
     return {"llm": llm.describe(), "semantic": os.getenv("SEMANTIC_SEARCH") == "1"}
+
+
+# ------------------------------------------------------------------ connect an AI (API key)
+# The key is typed into the app once, tested, then saved to the local .env file (never to git,
+# never sent back to the browser in full). This server only listens on 127.0.0.1.
+class LLMSettings(BaseModel):
+    provider: str
+    api_key: str = ""  # empty = keep the key already saved
+    model: str = ""
+
+
+def _save_env(values: dict[str, str]) -> None:
+    lines = ENV_FILE.read_text(encoding="utf-8").splitlines() if ENV_FILE.exists() else []
+    for key, value in values.items():
+        new = f"{key}={value}"
+        for i, line in enumerate(lines):
+            if re.match(rf"^\s*{key}\s*=", line):
+                lines[i] = new
+                break
+        else:
+            lines.append(new)
+    ENV_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+@app.get("/api/settings/llm")
+def llm_settings():
+    key = os.getenv("LLM_API_KEY", "").strip()
+    return {"provider": llm.provider(), "model": os.getenv("LLM_MODEL", "").strip(),
+            "has_key": bool(key), "key_hint": f"…{key[-4:]}" if len(key) > 8 else "",
+            "providers": llm.PROVIDERS, **llm.describe()}
+
+
+@app.post("/api/settings/llm")
+def connect_llm(body: LLMSettings):
+    provider = body.provider.strip().lower()
+    if provider not in llm.PROVIDERS:
+        raise HTTPException(400, "Unknown AI provider.")
+    old = {k: os.getenv(k, "") for k in ("LLM_PROVIDER", "LLM_API_KEY", "LLM_MODEL")}
+    same_provider = provider == old["LLM_PROVIDER"].strip().lower()
+    new = {"LLM_PROVIDER": provider,
+           "LLM_API_KEY": body.api_key.strip() or (old["LLM_API_KEY"] if same_provider else ""),
+           "LLM_MODEL": body.model.strip()}
+    if provider != "ollama" and not new["LLM_API_KEY"]:
+        raise HTTPException(400, "Paste your API key first.")
+    os.environ.update(new)
+    try:
+        llm.chat("You are a connection test.", "Reply with the single word: ok", max_tokens=10)
+    except llm.LLMError as exc:
+        os.environ.update(old)  # keep the previous working setup
+        raise HTTPException(400, f"That key didn't work: {exc}")
+    _save_env(new)
+    return llm.describe()
+
+
+@app.delete("/api/settings/llm")
+def disconnect_llm():
+    os.environ["LLM_API_KEY"] = ""
+    _save_env({"LLM_API_KEY": ""})
+    return llm.describe()
 
 
 class NewCourse(BaseModel):
@@ -141,31 +200,13 @@ def delete_document(cid: str, doc_id: str):
     return {"ok": True}
 
 
-@app.post("/api/courses/{cid}/sample")
-def load_sample(cid: str):
-    """Load the bundled sample lecture notes so the app can be demoed instantly."""
-    course = course_or_404(cid)
-    for sample in sorted(SAMPLES.glob("*.*")):
-        if any(d["name"] == sample.name for d in course["docs"]):
-            continue
-        doc_id = store.new_id()
-        chunks = chunk_sections(extract(sample, sample.name), doc_id)
-        course["docs"].append({"id": doc_id, "name": sample.name, "ext": sample.suffix.lstrip("."),
-                               "size": sample.stat().st_size, "sections": len({c["loc"] for c in chunks}),
-                               "uploaded": time.time(), "chunks": chunks})
-        store.log(course, "upload", sample.name)
-    course["docs_version"] = course.get("docs_version", 0) + 1
-    store.save(course)
-    return {"ok": True}
-
-
 @app.post("/api/courses/{cid}/reindex")
 def reindex(cid: str):
     """Re-read every stored file with the current ingest code (after improving ingest.py)."""
     course = course_or_404(cid)
     for doc in course["docs"]:
-        stored = next((store.UPLOADS / cid).glob(f"{doc['id']}.*"), None) or SAMPLES / doc["name"]
-        if not stored.exists():
+        stored = next((store.UPLOADS / cid).glob(f"{doc['id']}.*"), None)
+        if stored is None:
             continue
         sections = extract(stored, doc["name"])
         doc["chunks"] = chunk_sections(sections, doc["id"])

@@ -23,6 +23,15 @@ OPENAI_COMPATIBLE = {
 }
 ANTHROPIC_DEFAULT_MODEL = "claude-sonnet-5-5"
 
+# Shown in the app's "Connect AI" screen.
+PROVIDERS = {
+    "gemini": {"label": "Google Gemini", "free": True, "key_url": "https://aistudio.google.com/apikey"},
+    "groq": {"label": "Groq", "free": True, "key_url": "https://console.groq.com/keys"},
+    "openai": {"label": "OpenAI", "free": False, "key_url": "https://platform.openai.com/api-keys"},
+    "anthropic": {"label": "Anthropic Claude", "free": False, "key_url": "https://console.anthropic.com/"},
+    "ollama": {"label": "Ollama (local, no key)", "free": True, "key_url": "https://ollama.com/download"},
+}
+
 
 class LLMError(Exception):
     pass

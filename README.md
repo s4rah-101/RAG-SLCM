@@ -6,7 +6,8 @@
 Upload lecture slides and notes. Inkling answers questions *only* from them (with slide/page citations),
 writes MCQs and Mid-Sem / End-Sem papers, deals flashcards, runs a spoken viva, and maps how concepts connect.
 
-Works **fully offline with no API key**. Add a free Gemini or Groq key for AI-written answers.
+**No built-in notes or sample data**: you start with an empty course, upload your own PDF / PPTX files,
+and connect your own AI key from inside the app.
 
 ---
 
@@ -25,16 +26,22 @@ http://127.0.0.1:8765. In VS Code you can also press **F5** (debug config "Inkli
 > lab machines the reloader can hang and keep serving old code. Frontend files (`frontend/`) need only
 > a browser refresh.
 
-### Turn on the AI (optional)
+### Use it
 
-Edit `.env`:
+1. **Create a course** (one per subject) and **upload your slides** (PDF, PPTX, DOCX, TXT, MD).
+2. **Connect your AI**: click **Connect AI** in the top bar, pick a provider, paste your key, press
+   **Connect & test**. Gemini and Groq give free keys. The key is tested first, then saved only in the
+   local `.env` file (git-ignored), so nobody else sees it.
+3. Ask questions, practise, and generate papers. Everything comes from your uploads.
+
+Without a key the app still runs, but answers are quoted sentences from your notes instead of written answers.
+
+You can also set the key by hand in `.env` (then restart the server):
 
 ```ini
 LLM_PROVIDER=gemini        # or groq | openai | anthropic | ollama
 LLM_API_KEY=your-key-here  # not needed for ollama
 ```
-
-Restart the server. The dot in the top bar turns green and says "AI on" (hover it to see the model).
 
 ---
 
@@ -93,4 +100,4 @@ Supported uploads: **PDF, PPTX (incl. speaker notes & tables), DOCX, MD, TXT**.
 - "Exam in N days" study planner from weak topics.
 - Retrieval evaluation dashboard (hit-rate@k on a labelled question set).
 
-Use sample or public course notes. There is no login, so don't expose this server publicly with real student data.
+There is no login: the server listens only on 127.0.0.1, so keep it that way and don't expose it publicly.

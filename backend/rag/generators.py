@@ -519,13 +519,22 @@ def viva_grade(index: CourseIndex, question: str, answer_text: str, term_key: st
 def _topic_chunks(index: CourseIndex, topic: str, k: int) -> list[dict]:
     if topic.strip():
         return index.search(topic, k=k)
-    # No topic: sample passages that contain the course's most important concepts.
-    seen, out = set(), []
+    # No topic: passages holding the most important concepts, taken from each file in
+    # turn, so questions over several files cover all of them, not just the biggest.
+    per_doc: dict[str, list[dict]] = {}
+    seen = set()
     for t in index.keyterms:
-        for cid in t["chunks"][:1]:
-            if cid not in seen:
-                seen.add(cid)
-                out.append(index.by_id[cid])
-        if len(out) >= k:
-            break
+        cid = t["chunks"][0] if t["chunks"] else None
+        if cid and cid not in seen:
+            seen.add(cid)
+            chunk = index.by_id[cid]
+            per_doc.setdefault(chunk["doc_id"], []).append(chunk)
+    for doc_id in dict.fromkeys(c["doc_id"] for c in index.chunks):  # files with no key terms yet
+        if doc_id not in per_doc:
+            per_doc[doc_id] = _spread([c for c in index.chunks if c["doc_id"] == doc_id], 3)
+    queues, out = list(per_doc.values()), []
+    while len(out) < k and any(queues):
+        for queue in queues:
+            if queue and len(out) < k:
+                out.append(queue.pop(0))
     return out or index.chunks[:k]

@@ -21,7 +21,7 @@ for folder in (COURSES, UPLOADS):
     folder.mkdir(parents=True, exist_ok=True)
 
 _lock = threading.RLock()
-_indexes: dict[str, tuple[int, CourseIndex]] = {}  # course id -> (version, index)
+_indexes: dict[tuple, tuple[int, CourseIndex]] = {}  # (course id, *chosen doc ids) -> (version, index)
 
 
 def new_id() -> str:
@@ -77,7 +77,8 @@ def create(name: str, emoji: str = "📘") -> dict:
 def delete(cid: str) -> None:
     with _lock:
         _path(cid).unlink(missing_ok=True)
-        _indexes.pop(cid, None)
+        for key in [k for k in _indexes if k[0] == cid]:
+            del _indexes[key]
         folder = UPLOADS / cid
         if folder.exists():
             for f in folder.iterdir():
@@ -85,15 +86,21 @@ def delete(cid: str) -> None:
             folder.rmdir()
 
 
-def index(cid: str) -> CourseIndex:
-    """Build (or reuse) the search index for a course. Rebuilt only when docs change."""
+def index(cid: str, doc_ids: list[str] | None = None) -> CourseIndex:
+    """Build (or reuse) the search index for a course. Rebuilt only when docs change.
+    With `doc_ids`, the index covers only those files (for a quiz/paper from chosen files)."""
     course = load(cid)
-    cached = _indexes.get(cid)
     docs_version = course.get("docs_version", 0)
+    chosen = sorted(set(doc_ids or []) & {d["id"] for d in course["docs"]})
+    if len(chosen) == len(course["docs"]):
+        chosen = []  # every file chosen: same as the whole course
+    key = (cid, *chosen)
+    cached = _indexes.get(key)
     if cached and cached[0] == docs_version:
         return cached[1]
-    idx = CourseIndex(course["docs"])
-    _indexes[cid] = (docs_version, idx)
+    docs = [d for d in course["docs"] if d["id"] in chosen] if chosen else course["docs"]
+    idx = CourseIndex(docs)
+    _indexes[key] = (docs_version, idx)
     return idx
 
 

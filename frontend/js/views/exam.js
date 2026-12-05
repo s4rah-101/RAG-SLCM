@@ -1,6 +1,7 @@
 // Exam paper generator: presets, Bloom's blueprint, printable sheet with an answer key in red pen.
 import { api } from "../api.js";
 import { emptyCourse } from "./home.js";
+import { chosenDocIds, mountSourcePicker, sourcePickerHTML } from "../sources.js";
 import { $, $$, BLOOM_COLORS, esc, icon, showSource, toast } from "../ui.js";
 
 const saved = {}; // last paper per course
@@ -28,6 +29,7 @@ export default async function exam(root, ctx) {
           <div class="field"><label>Course title</label><input class="input" id="ctitle" value="${esc(s.title)}"></div>
           <div class="field"><label>Focus topic (optional)</label><input class="input" id="topic" list="ex-topics" placeholder="Whole syllabus" value="${esc(s.topic)}">
             <datalist id="ex-topics">${ctx.course.keyterms.map((t) => `<option value="${esc(t.term)}">`).join("")}</datalist></div>
+          ${sourcePickerHTML(ctx)}
           <button class="btn primary" id="gen">${icon("sparkle")} Generate paper</button>
         </div>
         <div class="card pad toggles">
@@ -40,6 +42,7 @@ export default async function exam(root, ctx) {
     </div>`;
 
   const area = $("#paper-area", root);
+  mountSourcePicker(root, ctx);
 
   function renderPaper() {
     const p = s.paper;
@@ -99,7 +102,7 @@ export default async function exam(root, ctx) {
     btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Setting the paper…';
     area.innerHTML = `<div class="sheet"><div class="skeleton" style="height:22px;width:60%;margin:0 auto 10px"></div><div class="skeleton" style="height:16px;width:40%;margin:0 auto 30px"></div>${"<div class='skeleton' style='height:18px;margin:14px 0'></div>".repeat(10)}</div>`;
     try {
-      s.paper = await api.paper(ctx.courseId, { preset: s.preset, institute: s.institute, course_title: s.title, topic: s.topic });
+      s.paper = await api.paper(ctx.courseId, { preset: s.preset, institute: s.institute, course_title: s.title, topic: s.topic, doc_ids: chosenDocIds(ctx) });
       $("#print", root).disabled = false;
     } catch (err) { toast(err.message, "error"); }
     btn.disabled = false; btn.innerHTML = `${icon("refresh")} Regenerate`;

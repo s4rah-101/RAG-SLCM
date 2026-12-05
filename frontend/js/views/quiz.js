@@ -2,6 +2,7 @@
 import { api } from "../api.js";
 import { emptyCourse } from "./home.js";
 import { packPart } from "../pack.js";
+import { chosenDocIds, mountSourcePicker, sourcePickerHTML } from "../sources.js";
 import { $, $$, animateRings, esc, icon, ring, showSource, sourceLabel, toast } from "../ui.js";
 
 const LETTERS = ["A", "B", "C", "D"];
@@ -18,6 +19,7 @@ export default function quiz(root, ctx) {
       <div class="view-head"><div><a class="back" href="#/practice">← Practice</a><h1 class="title">MCQ <em>quiz.</em></h1>
         <p class="lede">Choose how many questions and go. <b>Hard</b> uses look-alike options from related concepts.</p></div></div>
       <div class="card pad setup">
+        ${sourcePickerHTML(ctx)}
         <div class="field"><label>Questions: <b id="cv">${opts.count}</b></label><input type="range" id="count" min="5" max="20" value="${opts.count}"></div>
         <div class="field"><label>Difficulty</label><div class="seg" id="diff">${["easy", "medium", "hard"].map((d) => `<button data-d="${d}" class="${d === opts.difficulty ? "on" : ""}">${d[0].toUpperCase() + d.slice(1)}</button>`).join("")}</div></div>
         <div class="field"><label for="topic">Focus topic (optional)</label><input class="input" id="topic" list="topics" placeholder="Whole course" value="${esc(opts.topic)}">
@@ -30,11 +32,13 @@ export default function quiz(root, ctx) {
       const b = e.target.closest("[data-d]"); if (!b) return;
       opts.difficulty = b.dataset.d; $$("#diff button", root).forEach((x) => x.classList.toggle("on", x === b));
     });
+    mountSourcePicker(root, ctx);
     $("#go", root).addEventListener("click", start);
   }
 
   async function start() {
     opts.topic = $("#topic", root)?.value.trim() ?? opts.topic;
+    opts.doc_ids = chosenDocIds(ctx);
     root.innerHTML = `<div class="quiz-wrap"><div class="card qcard"><div class="skeleton" style="height:24px;width:40%;margin-bottom:18px"></div>
       <div class="skeleton" style="height:60px;margin-bottom:20px"></div>${"<div class='skeleton' style='height:52px;margin-bottom:10px'></div>".repeat(4)}</div></div>`;
     try {

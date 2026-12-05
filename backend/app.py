@@ -38,9 +38,12 @@ def course_or_404(cid: str) -> dict:
         raise HTTPException(404, "Course not found")
 
 
-def index_with_docs(cid: str):
-    course_or_404(cid)
-    idx = store.index(cid)
+def index_with_docs(cid: str, doc_ids: list[str] | None = None):
+    """Search index for the course, or only for the chosen files when `doc_ids` is given."""
+    course = course_or_404(cid)
+    if doc_ids and not set(doc_ids) & {d["id"] for d in course["docs"]}:
+        raise HTTPException(400, "None of the chosen files are in this course any more. Pick again.")
+    idx = store.index(cid, doc_ids)
     if not idx.chunks:
         raise HTTPException(400, "Upload some study material to this course first.")
     return idx
@@ -301,11 +304,12 @@ class Generate(BaseModel):
     count: int = 10
     topic: str = ""
     difficulty: str = "medium"
+    doc_ids: list[str] = []  # empty = all files in the course
 
 
 @app.post("/api/courses/{cid}/mcq")
 def mcq(cid: str, body: Generate):
-    qs = generators.mcqs(index_with_docs(cid), max(1, min(body.count, 25)), body.topic, body.difficulty)
+    qs = generators.mcqs(index_with_docs(cid, body.doc_ids), max(1, min(body.count, 25)), body.topic, body.difficulty)
     if not qs:
         raise HTTPException(400, "Not enough material to write questions yet - upload more notes.")
     return {"questions": qs}
@@ -313,7 +317,7 @@ def mcq(cid: str, body: Generate):
 
 @app.post("/api/courses/{cid}/flashcards")
 def cards(cid: str, body: Generate):
-    return {"cards": generators.flashcards(index_with_docs(cid), max(1, min(body.count, 40)), body.topic)}
+    return {"cards": generators.flashcards(index_with_docs(cid, body.doc_ids), max(1, min(body.count, 40)), body.topic)}
 
 
 class PaperReq(BaseModel):
@@ -321,11 +325,12 @@ class PaperReq(BaseModel):
     course_title: str = ""
     institute: str = ""
     topic: str = ""
+    doc_ids: list[str] = []  # empty = all files in the course
 
 
 @app.post("/api/courses/{cid}/paper")
 def paper(cid: str, body: PaperReq):
-    idx = index_with_docs(cid)
+    idx = index_with_docs(cid, body.doc_ids)
     result = generators.paper(idx, body.preset, body.course_title or store.load(cid)["name"], body.institute, body.topic)
     course = store.load(cid)
     store.log(course, "paper", result["header"]["exam"])

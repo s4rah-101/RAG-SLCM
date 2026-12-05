@@ -2,6 +2,7 @@
 import { api } from "../api.js";
 import { emptyCourse } from "./home.js";
 import { packPart } from "../pack.js";
+import { chosenDocIds, mountSourcePicker, sourcePickerHTML } from "../sources.js";
 import { $, esc, icon, showSource, sourceLabel, toast } from "../ui.js";
 
 export default function cards(root, ctx) {
@@ -15,16 +16,18 @@ export default function cards(root, ctx) {
       <div class="view-head"><div><a class="back" href="#/practice">← Practice</a><h1 class="title">Flash<em>cards.</em></h1>
       <p class="lede">Read the term, recall the idea, flip to check. Cards you miss come back.</p></div></div>
       <div class="card pad setup" style="grid-template-columns:1fr 1fr auto">
+        ${sourcePickerHTML(ctx)}
         <div class="field"><label>Cards: <b id="cv">12</b></label><input type="range" id="count" min="5" max="30" value="12"></div>
         <div class="field"><label>Focus topic (optional)</label><input class="input" id="topic" list="fc-topics" placeholder="Whole course">
           <datalist id="fc-topics">${ctx.course.keyterms.map((t) => `<option value="${esc(t.term)}">`).join("")}</datalist></div>
         <button class="btn primary" id="go">${icon("cards")} Deal the deck</button>
       </div>`;
+    mountSourcePicker(root, ctx);
     $("#count", root).addEventListener("input", (e) => ($("#cv", root).textContent = e.target.value));
     $("#go", root).addEventListener("click", async (e) => {
       e.currentTarget.disabled = true; e.currentTarget.innerHTML = '<span class="spin"></span> Shuffling…';
       try {
-        ({ cards: deck } = await api.flashcards(ctx.courseId, { count: +$("#count", root).value, topic: $("#topic", root).value.trim() }));
+        ({ cards: deck } = await api.flashcards(ctx.courseId, { count: +$("#count", root).value, topic: $("#topic", root).value.trim(), doc_ids: chosenDocIds(ctx) }));
         if (!deck.length) throw new Error("Couldn't find enough definitions for cards. Try another topic.");
         i = 0; results = []; flipped = false; show();
       } catch (err) { toast(err.message, "error"); setup(); }

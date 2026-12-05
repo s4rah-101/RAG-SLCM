@@ -681,3 +681,16 @@ button.ai-dot:hover { border-color: var(--rule-strong); color: var(--ink); }
 .tile small.ok { color: var(--good); font-weight: 600; }
 .tile small .spin { width: 12px; height: 12px; vertical-align: -2px; margin-right: 4px; }
 .onboard.start .link { display: inline-block; margin-top: 10px; }
+
+/* ------------------------------------------------------------ "Files to use" picker (quiz, cards, exam) */
+.setup .src-pick { grid-column: 1 / -1; }
+.src-pick label:first-child { display: flex; align-items: baseline; gap: 10px; }
+.src-pick label:first-child .link { margin-left: auto; font-size: 12.5px; }
+.src-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.src-item { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border: 1.5px solid var(--rule-strong); border-radius: 12px; cursor: pointer; max-width: 100%; background: var(--paper-2); opacity: .6; transition: opacity .15s, border-color .15s; }
+.src-item.on { opacity: 1; border-color: var(--ink); }
+.src-item input { accent-color: var(--ink); margin: 0; }
+.src-item .ftype { width: 22px; height: 26px; font-size: 6.5px; padding-bottom: 3px; border-radius: 3px 6px 3px 3px; transform: none; }
+.src-item .ftype::before { width: 6px; height: 6px; }
+.src-item .nm { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.exam-controls .src-item .nm { max-width: 190px; }

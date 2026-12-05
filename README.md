@@ -38,6 +38,9 @@ http://127.0.0.1:8765. In VS Code you can also press **F5** (debug config "Inkli
    on Home shows when its part is ready; the pack is cached and rebuilt when you add or remove files.
 4. Ask questions, practise, try the viva, or make other papers. Everything comes from your uploads.
    Use **Upload a new PDF** in the course menu to start another workspace.
+5. **Choose your sources.** Quiz, Flashcards and Exam each have a **Files to use** picker: tick only
+   the PDFs you want (e.g. just Module 3 for a class test). The choice is remembered per course, and
+   questions are spread across all the ticked files.
 
 Without a key the app still runs, but answers are quoted sentences from your notes instead of written answers.
 

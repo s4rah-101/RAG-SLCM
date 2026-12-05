@@ -28,11 +28,16 @@ http://127.0.0.1:8765. In VS Code you can also press **F5** (debug config "Inkli
 
 ### Use it
 
-1. **Create a course** (one per subject) and **upload your slides** (PDF, PPTX, DOCX, TXT, MD).
-2. **Connect your AI**: click **Connect AI** in the top bar, pick a provider, paste your key, press
-   **Connect & test**. Gemini and Groq give free keys. The key is tested first, then saved only in the
-   local `.env` file (git-ignored), so nobody else sees it.
-3. Ask questions, practise, and generate papers. Everything comes from your uploads.
+1. **Connect your AI** (once): click **Connect AI** in the top bar, pick a provider, paste your key,
+   press **Connect & test**. Gemini and Groq give free keys. The key is tested first, then saved only
+   in the local `.env` file (git-ignored), so nobody else sees it.
+2. **Drop in your PDF.** The first screen is an upload area (PDF, PPTX, DOCX, TXT, MD). A workspace
+   is created and named after the file; rename it any time.
+3. **Your study pack builds itself.** Right after the upload, Inkling writes a summary with key
+   points and topics, then 10 MCQs, 12 flashcards and a Mid-Sem paper, one after another. Each tile
+   on Home shows when its part is ready; the pack is cached and rebuilt when you add or remove files.
+4. Ask questions, practise, try the viva, or make other papers. Everything comes from your uploads.
+   Use **Upload a new PDF** in the course menu to start another workspace.
 
 Without a key the app still runs, but answers are quoted sentences from your notes instead of written answers.
 

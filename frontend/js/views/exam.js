@@ -11,6 +11,8 @@ export default async function exam(root, ctx) {
   }
   const presets = await api.presets();
   const s = (saved[ctx.courseId] ||= { preset: "mid_sem", institute: "", title: ctx.course.name, topic: "", showKey: false, showBloom: true, paper: null });
+  // Show the Mid-Sem paper from the study pack straight away, if it's ready.
+  if (!s.paper) s.paper = (await api.pack(ctx.courseId).catch(() => ({}))).paper || null;
 
   root.innerHTML = `
     <div class="view-head"><div><h1 class="title">Exam <em>paper.</em></h1>

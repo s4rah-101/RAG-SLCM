@@ -158,6 +158,49 @@ def course_detail(cid: str):
     }
 
 
+# ------------------------------------------------------------------ study pack
+# Made automatically after an upload: summary, MCQs, flashcards and a mid-sem paper.
+# Each part is generated once and cached in the course until its files change.
+PACK_PARTS = {
+    "summary": lambda idx, name: generators.summary(idx),
+    "mcqs": lambda idx, name: generators.mcqs(idx, 10),
+    "flashcards": lambda idx, name: generators.flashcards(idx, 12),
+    "paper": lambda idx, name: generators.paper(idx, "mid_sem", name),
+}
+
+
+def _pack(course: dict) -> dict:
+    pack = course.get("pack") or {}
+    return pack if pack.get("docs_version") == course.get("docs_version", 0) else {}
+
+
+@app.get("/api/courses/{cid}/pack")
+def get_pack(cid: str):
+    pack = _pack(course_or_404(cid))
+    return {part: pack.get(part) for part in PACK_PARTS}
+
+
+@app.post("/api/courses/{cid}/pack/{part}")
+def make_pack_part(cid: str, part: str, fresh: bool = False):
+    if part not in PACK_PARTS:
+        raise HTTPException(404, f"Unknown part '{part}'")
+    course = course_or_404(cid)
+    cached = _pack(course).get(part)
+    if cached is not None and not fresh:
+        return cached
+    result = PACK_PARTS[part](index_with_docs(cid), course["name"])
+    if part == "mcqs":
+        result = {"questions": result}
+    elif part == "flashcards":
+        result = {"cards": result}
+    course = store.load(cid)  # re-read: other parts may have been saved meanwhile
+    pack = _pack(course) or {"docs_version": course.get("docs_version", 0)}
+    pack[part] = result
+    course["pack"] = pack
+    store.save(course)
+    return result
+
+
 # ------------------------------------------------------------------ documents
 @app.post("/api/courses/{cid}/documents")
 async def upload(cid: str, files: list[UploadFile] = File(...)):

@@ -23,6 +23,14 @@ NOT_FOUND = (
 GROUNDING_THRESHOLD = 0.3
 
 
+def _items(data, key: str) -> list[dict]:
+    """The list of objects an AI reply holds under `key`. Models sometimes skip the
+    wrapper and send the bare list, or put plain strings in it: accept the first,
+    drop the second."""
+    items = data if isinstance(data, list) else data.get(key) if isinstance(data, dict) else None
+    return [x for x in items if isinstance(x, dict)] if isinstance(items, list) else []
+
+
 def _context(index: CourseIndex, chunks: list[dict]) -> str:
     return "\n\n".join(
         f"[{n}] ({index.doc_name(c['doc_id'])} - {c['loc']})\n{c['text']}" for n, c in enumerate(chunks, 1)
@@ -93,10 +101,12 @@ def _extractive(index, question, hits, citations, confidence) -> dict:
 # =================================================================== MCQs
 def mcqs(index: CourseIndex, count: int = 10, topic: str = "", difficulty: str = "medium") -> list[dict]:
     if llm.available():
-        try:
-            return _mcqs_ai(index, count, topic, difficulty)
-        except llm.LLMError as exc:
-            print(f"[mcq] AI failed, using offline generator: {exc}")
+        for attempt in (1, 2):  # models occasionally return unusable JSON: try once more
+            try:
+                return _mcqs_ai(index, count, topic, difficulty)
+            except llm.LLMError as exc:
+                print(f"[mcq] AI attempt {attempt} failed: {exc}")
+        print("[mcq] using offline generator")
     return _mcqs_offline(index, count, topic, difficulty)
 
 
@@ -111,9 +121,12 @@ def _mcqs_ai(index, count, topic, difficulty):
         '"source":n (context number),"topic":short concept name,"bloom":"Remember|Understand|Apply|Analyze"}]}',
     )
     out = []
-    for q in data.get("questions", []) if isinstance(data, dict) else []:
+    for q in _items(data, "questions"):
         opts = q.get("options") or []
         idx = q.get("answer_index")
+        if isinstance(idx, str):  # accept "1" or "B" as well as 1
+            idx = idx.strip().upper()
+            idx = int(idx) if idx.isdigit() else "ABCD".find(idx) if len(idx) == 1 else None
         if len(opts) != 4 or not isinstance(idx, int) or not 0 <= idx < 4:
             continue
         src = q.get("source")
@@ -263,12 +276,12 @@ def _paper_ai(index, spec, topic):
         f"CONTEXT:\n{_context(index, chunks)}\n\nCreate a {spec['label']} with this structure:\n{layout}\n"
         'JSON shape: {"sections":[{"title":str,"questions":[{"text":str,"marks":int,"bloom":str,'
         '"source":n,"answer_points":[3-5 short marking-scheme points]}]}]}',
-        max_tokens=4000,
+        max_tokens=8000,
     )
     out = []
-    for s_spec, s in zip(spec["sections"], data.get("sections", [])):
+    for s_spec, s in zip(spec["sections"], _items(data, "sections")):
         qs = []
-        for q in s.get("questions", [])[: s_spec["count"]]:
+        for q in _items(s, "questions")[: s_spec["count"]]:
             src = q.get("source")
             chunk = chunks[src - 1] if isinstance(src, int) and 0 < src <= len(chunks) else None
             qs.append({
@@ -358,7 +371,7 @@ def flashcards(index: CourseIndex, count: int = 12, topic: str = "") -> list[dic
                 'JSON: {"cards":[{"front":short question or term,"back":1-3 sentence answer,"source":n}]}',
             )
             cards = []
-            for c in data.get("cards", []):
+            for c in _items(data, "cards"):
                 src = c.get("source")
                 chunk = chunks[src - 1] if isinstance(src, int) and 0 < src <= len(chunks) else None
                 cards.append({"front": c.get("front", ""), "back": c.get("back", ""), "topic": c.get("front", ""),
@@ -373,6 +386,53 @@ def flashcards(index: CourseIndex, count: int = 12, topic: str = "") -> list[dic
          "source": _cite_for_chunk(index, t["definition_chunk"])}
         for t in terms
     ]
+
+
+# =================================================================== Summary (study pack)
+def _spread(chunks: list[dict], k: int) -> list[dict]:
+    """Pick k chunks evenly spaced through the material, so a summary covers all of it."""
+    if len(chunks) <= k:
+        return list(chunks)
+    step = len(chunks) / k
+    return [chunks[int(i * step)] for i in range(k)]
+
+
+def summary(index: CourseIndex) -> dict:
+    """Overview of the uploaded material: a short paragraph, key points and the main topics."""
+    topics = [t["term"] for t in index.keyterms[:10]]
+    if llm.available():
+        try:
+            chunks = _spread(index.chunks, 16)
+            data = llm.chat_json(
+                "You summarise university lecture material for a student, strictly from the given context. "
+                "Write plain text, no LaTeX, no markdown.",
+                f"CONTEXT:\n{_context(index, chunks)}\n\nSummarise this material. JSON: "
+                '{"overview":2-3 sentence paragraph,"points":[5-7 key takeaways, one sentence each, '
+                '{"text":str,"source":n}],"topics":[6-10 short topic names in the order they are taught]}',
+            )
+            if not isinstance(data, dict):
+                raise llm.LLMError("Summary reply was not a JSON object.")
+            points = []
+            for pt in data.get("points", []):
+                text = pt.get("text") if isinstance(pt, dict) else str(pt)
+                src = pt.get("source") if isinstance(pt, dict) else None
+                chunk = chunks[src - 1] if isinstance(src, int) and 0 < src <= len(chunks) else None
+                if text:
+                    points.append({"text": text, "source": index.cite(1, chunk) if chunk else None})
+            if data.get("overview") and points:
+                return {"overview": data["overview"], "points": points,
+                        "topics": [str(t) for t in data.get("topics", [])][:10] or topics, "mode": "ai"}
+        except llm.LLMError as exc:
+            print(f"[summary] AI failed, using offline summary: {exc}")
+    # Offline: definitions of the most important concepts, in their own words.
+    terms = [t for t in index.keyterms if t["definition"]][:6]
+    names = sorted({index.doc_name(c["doc_id"]) for c in index.chunks})
+    return {
+        "overview": f"These notes ({', '.join(names)}) cover {', '.join(topics[:5])} and more.",
+        "points": [{"text": t["definition"], "source": _cite_for_chunk(index, t["definition_chunk"])} for t in terms],
+        "topics": topics,
+        "mode": "offline",
+    }
 
 
 # =================================================================== Viva (oral exam)
@@ -416,7 +476,7 @@ def viva_grade(index: CourseIndex, question: str, answer_text: str, term_key: st
                 f"CONTEXT:\n{_context(index, chunks)}\n\nQUESTION: {question}\nSTUDENT ANSWER: {answer_text}\n"
                 'JSON: {"score":0-10,"verdict":one sentence,"covered":[points they got right],'
                 '"missed":[important points they missed],"model_answer":3-4 sentence ideal answer}',
-                max_tokens=900,
+                max_tokens=3000,
             )
             return {**data, "score": max(0, min(10, int(data.get("score", 0)))), "sources": sources, "mode": "ai"}
         except (llm.LLMError, ValueError, TypeError) as exc:

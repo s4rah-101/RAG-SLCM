@@ -99,9 +99,20 @@ def chat(system: str, user: str, max_tokens: int = 1800, temperature: float = 0.
         raise LLMError(f"{p} request failed: {exc}") from exc
 
 
-def chat_json(system: str, user: str, max_tokens: int = 3000):
-    """Ask for JSON and parse it, tolerating ```json fences and chatter around it."""
-    text = chat(system + "\nRespond with valid JSON only. No markdown fences.", user, max_tokens, 0.4)
+def chat_json(system: str, user: str, max_tokens: int = 8000):
+    """Ask for JSON and parse it, tolerating ```json fences and chatter around it.
+    The token budget is generous because "thinking" models (e.g. Gemini 2.5) spend
+    part of it before writing, and a cut-off reply is not valid JSON."""
+    system += "\nRespond with valid JSON only. No markdown fences."
+    text = chat(system, user, max_tokens, 0.4)  # HTTP problems (bad key, quota) raise here, no retry
+    try:
+        return _parse_json(text)
+    except LLMError as exc:
+        print(f"[llm] unusable JSON ({exc}), asking once more")
+        return _parse_json(chat(system, user, max_tokens, 0.4))
+
+
+def _parse_json(text: str):
     cleaned = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
     starts = [i for i in (cleaned.find("{"), cleaned.find("[")) if i >= 0]
     if not starts:

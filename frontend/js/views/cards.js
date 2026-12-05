@@ -1,6 +1,7 @@
 // Flashcards: 3D flip deck with "again / got it" self-rating that feeds mastery.
 import { api } from "../api.js";
 import { emptyCourse } from "./home.js";
+import { packPart } from "../pack.js";
 import { $, esc, icon, showSource, sourceLabel, toast } from "../ui.js";
 
 export default function cards(root, ctx) {
@@ -85,5 +86,15 @@ export default function cards(root, ctx) {
   };
   document.addEventListener("keydown", onKey);
   ctx.onLeave(() => document.removeEventListener("keydown", onKey));
-  setup();
+  // From the study pack on Home: the deck made right after upload.
+  async function startPack() {
+    root.innerHTML = `<div class="quiz-wrap"><div class="card pad"><div class="uploading"><span class="spin"></span> Getting your study pack ready…</div></div></div>`;
+    try {
+      ({ cards: deck } = await packPart(ctx.courseId, "flashcards"));
+      if (!deck.length) throw new Error("No cards in the study pack yet.");
+      i = 0; results = []; flipped = false; show();
+    } catch (e) { toast(e.message, "error"); setup(); }
+  }
+
+  ctx.params.pack ? startPack() : setup();
 }

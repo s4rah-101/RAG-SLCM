@@ -1,7 +1,8 @@
-// Home: ask straight away, jump into practice, manage your files.
-// An empty course shows a 3-step onboarding with one big upload area instead.
+// Home: the study pack made from your files (summary, MCQs, flashcards, paper),
+// an ask bar, and your files. An empty course shows one big upload area instead.
 import { api } from "../api.js";
-import { $, $$, esc, hlFor, icon, modal, toast } from "../ui.js";
+import { $, $$, esc, hlFor, icon, modal, showSource, sourceLabel, toast } from "../ui.js";
+import { resetPack, watchPack } from "../pack.js";
 import { deleteCurrentCourse, renameCourseModal } from "../app.js";
 
 const greeting = () => {
@@ -16,7 +17,11 @@ export function emptyCourse(root) {
     <a class="btn primary big" href="#/home">${icon("upload")} Add notes</a></div>`;
 }
 
+let unwatch = null; // the pack subscription of the Home screen currently shown
+
 export default async function home(root, ctx) {
+  unwatch?.();
+  unwatch = null;
   const c = ctx.course;
   if (!c.docs.length) return onboarding(root, ctx);
   const prog = await api.progress(ctx.courseId).catch(() => null);
@@ -37,12 +42,11 @@ export default async function home(root, ctx) {
       ${tries.length ? `<div class="try"><span class="muted">Try</span>${tries.map((t) => `<button class="chip" data-try="${esc(t)}">${esc(t)}</button>`).join("")}</div>` : ""}
     </section>
 
-    <div class="tiles">
-      ${tile("quiz", "quiz", "MCQ quiz", "Test yourself in 5 minutes", "var(--hl-mint)")}
-      ${tile("exam", "paper", "Exam paper", "Mid-Sem or End-Sem + answer key", "var(--hl-pink)")}
-      ${tile("cards", "cards", "Flashcards", "Quick revision before class", "var(--hl-yellow)")}
-      ${tile("viva", "viva", "Viva voce", "Answer out loud, get a score", "var(--hl-blue)")}
-    </div>
+    <section class="card pad pack">
+      <div class="row-head"><h2 class="sub">Your study pack</h2><small class="muted">Made from your ${c.docs.length > 1 ? `${c.docs.length} files` : "file"}</small></div>
+      <div id="pack-summary"></div>
+    </section>
+    <div class="tiles" id="pack-tiles"></div>
 
     <div class="home-grid">
       <section class="card pad files" id="drop">
@@ -72,6 +76,9 @@ export default async function home(root, ctx) {
   $$("[data-try]", root).forEach((b) => b.addEventListener("click", () => ctx.go("ask", { q: b.dataset.try })));
   $$("[data-term]", root).forEach((b) => b.addEventListener("click", () => ctx.go("ask", { q: `What is ${b.dataset.term}?` })));
 
+  unwatch = watchPack(ctx.courseId, (s) => renderPack(root, ctx, s));
+  ctx.onLeave(() => { unwatch?.(); unwatch = null; });
+
   wireUpload(root, ctx, $("#drop", root));
 
   $$("[data-del]", root).forEach((b) => b.addEventListener("click", () => {
@@ -81,6 +88,7 @@ export default async function home(root, ctx) {
     (m, close) => $("#yes", m).addEventListener("click", async () => {
       close();
       await api.deleteDoc(ctx.courseId, doc.id);
+      resetPack(ctx.courseId);
       await ctx.refresh();
       toast("File removed");
       home(root, ctx);
@@ -131,7 +139,7 @@ function wireUpload(root, ctx, zone) {
       const { results } = await api.upload(ctx.courseId, files);
       const ok = results.filter((r) => r.ok);
       results.filter((r) => r.error).forEach((r) => toast(`${r.name}: ${r.error}`, "error"));
-      if (ok.length) toast(`Added ${ok.length} file${ok.length > 1 ? "s" : ""} ✓`);
+      if (ok.length) { toast(`Added ${ok.length} file${ok.length > 1 ? "s" : ""} ✓ Updating your study pack…`); resetPack(ctx.courseId); }
       await ctx.refresh();
       home(root, ctx);
     } catch (e) { status.innerHTML = ""; toast(e.message, "error"); }
@@ -142,8 +150,42 @@ function wireUpload(root, ctx, zone) {
   zone.addEventListener("drop", (e) => upload([...e.dataTransfer.files]));
 }
 
-function tile(view, ico, title, sub, hl) {
-  return `<a class="tile sticker" href="#/${view}" style="--hl:${hl}"><span class="ico">${icon(ico)}</span><b>${title}</b><small>${sub}</small></a>`;
+// ------------------------------------------------------------ study pack
+const status = (s, part) => (s.data[part] ? "ready" : s.errors[part] ? "error" : s.pending === part ? "working" : "queued");
+
+function renderPack(root, ctx, s) {
+  const box = $("#pack-summary", root);
+  const tiles = $("#pack-tiles", root);
+  if (!box || !tiles) return;
+  const sum = s.data.summary;
+  if (sum) {
+    box.innerHTML = `
+      <p class="pack-overview">${esc(sum.overview)}</p>
+      <ul class="pack-points">${sum.points.map((p) => `<li><span>${esc(p.text)}</span>${p.source ? ` <button class="cite-pill" data-src='${esc(JSON.stringify(p.source))}' title="See the source">${sourceLabel(p.source)}</button>` : ""}</li>`).join("")}</ul>
+      ${sum.topics?.length ? `<div class="try"><span class="muted">Topics</span>${sum.topics.map((t) => `<button class="chip hl-chip" style="--hl:${hlFor(t)}" data-topic="${esc(t)}">${esc(t)}</button>`).join("")}</div>` : ""}`;
+    $$("[data-src]", box).forEach((b) => b.addEventListener("click", () => showSource(ctx.courseId, JSON.parse(b.dataset.src))));
+    $$("[data-topic]", box).forEach((b) => b.addEventListener("click", () => ctx.go("ask", { q: `Explain ${b.dataset.topic}` })));
+  } else if (status(s, "summary") === "error") {
+    box.innerHTML = `<p class="muted">Couldn't write a summary: ${esc(s.errors.summary)}</p>`;
+  } else {
+    box.innerHTML = `<div class="uploading"><span class="spin"></span> Reading your notes and writing a summary…</div>
+      <div class="skeleton" style="height:16px;margin:14px 0 10px"></div><div class="skeleton" style="height:16px;width:85%;margin-bottom:10px"></div><div class="skeleton" style="height:16px;width:70%"></div>`;
+  }
+  const mcqs = s.data.mcqs?.questions?.length, cards = s.data.flashcards?.cards?.length, paper = s.data.paper;
+  tiles.innerHTML = [
+    tile("quiz?pack=1", "quiz", "MCQ quiz", status(s, "mcqs"), `${mcqs} questions ready`, "Writing questions…", "var(--hl-mint)"),
+    tile("exam", "paper", "Exam paper", status(s, "paper"), paper ? `${paper.header.exam}, ${paper.header.max_marks} marks` : "", "Setting a Mid-Sem paper…", "var(--hl-pink)"),
+    tile("cards?pack=1", "cards", "Flashcards", status(s, "flashcards"), `${cards} cards ready`, "Making cards…", "var(--hl-yellow)"),
+    tile("viva", "viva", "Viva voce", "ready", "Answer out loud, get a score", "", "var(--hl-blue)"),
+  ].join("");
+}
+
+function tile(view, ico, title, state, ready, working, hl) {
+  const sub = state === "ready" ? `<small class="ok">✓ ${ready}</small>`
+    : state === "working" ? `<small><span class="spin"></span> ${working}</small>`
+    : state === "error" ? "<small>Tap to make it now</small>"
+    : "<small class=\"muted\">Waiting its turn…</small>";
+  return `<a class="tile sticker" href="#/${view}" style="--hl:${hl}"><span class="ico">${icon(ico)}</span><b>${title}</b>${sub}</a>`;
 }
 
 function docRow(d) {

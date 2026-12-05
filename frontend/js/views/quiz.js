@@ -1,6 +1,7 @@
 // MCQ quiz: setup -> one question at a time with instant feedback -> results & review.
 import { api } from "../api.js";
 import { emptyCourse } from "./home.js";
+import { packPart } from "../pack.js";
 import { $, $$, animateRings, esc, icon, ring, showSource, sourceLabel, toast } from "../ui.js";
 
 const LETTERS = ["A", "B", "C", "D"];
@@ -120,5 +121,15 @@ export default function quiz(root, ctx) {
   document.addEventListener("keydown", onKey);
   ctx.onLeave(() => document.removeEventListener("keydown", onKey));
 
-  ctx.params.topic ? start() : setup();
+  // From the study pack on Home: the 10 questions made right after upload.
+  async function startPack() {
+    root.innerHTML = `<div class="quiz-wrap"><div class="card pad"><div class="uploading"><span class="spin"></span> Getting your study pack ready…</div></div></div>`;
+    try {
+      ({ questions } = await packPart(ctx.courseId, "mcqs"));
+      answers = []; i = 0;
+      show();
+    } catch (e) { toast(e.message, "error"); setup(); }
+  }
+
+  if (ctx.params.pack) startPack(); else if (ctx.params.topic) start(); else setup();
 }

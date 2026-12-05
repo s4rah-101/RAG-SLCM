@@ -10,10 +10,13 @@ import viva from "./views/viva.js";
 import map from "./views/map.js";
 import progress from "./views/progress.js";
 import practice from "./views/practice.js";
+import start from "./views/start.js";
+import { resetPack } from "./pack.js";
 
 // Every screen belongs to one of five tabs, so the top bar stays short and simple.
 const VIEWS = {
   home: { tab: "home", render: home },
+  new: { tab: "home", render: start },
   ask: { tab: "ask", render: ask },
   practice: { tab: "practice", render: practice },
   quiz: { tab: "practice", render: quiz },
@@ -30,7 +33,7 @@ const TABS = [
   ["exam", "Exam", "paper"],
   ["progress", "Progress", "progress"],
 ];
-const EMOJIS = ["📘", "💻", "🧮", "⚙️", "🧪", "🧬", "📡", "🗄️", "🌐", "🤖", "📊", "🏛️"];
+const EMOJIS = ["📕", "📙", "📘", "📒", "💻", "🧮", "⚙️", "🧪", "🧬", "📡", "🗄️", "🌐", "🤖", "📊", "🏛️"];
 
 const state = { courses: [], courseId: null, course: null, status: null, cleanup: null };
 const store = {
@@ -70,7 +73,7 @@ async function render() {
   const root = $("#view");
   root.innerHTML = "";
   root.style.animation = "none"; void root.offsetWidth; root.style.animation = "";
-  if (!state.courseId) return renderWelcome(root);
+  if (!state.courseId) return start(root, { courseId: null, status: state.status, connectAI });
   const ctx = {
     courseId: state.courseId, course: state.course, status: state.status, params, go,
     refresh: async () => { await loadCourse(); },
@@ -117,7 +120,7 @@ function renderSwitch() {
     </button>`;
   $("#course-btn").addEventListener("click", (e) => {
     e.stopPropagation();
-    if (!c) return newCourseModal();
+    if (!c) return go("new");
     const existing = $(".course-menu", el);
     if (existing) return existing.remove();
     const menu = document.createElement("div");
@@ -125,13 +128,13 @@ function renderSwitch() {
     menu.innerHTML = state.courses.map((x) =>
       `<button data-id="${x.id}" class="${x.id === state.courseId ? "active" : ""}"><span>${esc(x.emoji)}</span><span style="flex:1">${esc(x.name)}</span><small class="muted">${x.docs}</small></button>`).join("") +
       `<hr><button data-rename>${icon("edit").replace("<svg", '<svg style="width:16px;height:16px"')} Rename this course</button>` +
-      `<button data-new>${icon("plus").replace("<svg", '<svg style="width:16px;height:16px"')} New course</button>`;
+      `<button data-new>${icon("upload").replace("<svg", '<svg style="width:16px;height:16px"')} Upload a new PDF</button>`;
     el.append(menu);
     menu.addEventListener("click", async (ev) => {
       const b = ev.target.closest("button");
       if (!b) return;
       menu.remove();
-      if (b.dataset.new !== undefined) return newCourseModal();
+      if (b.dataset.new !== undefined) return go("new");
       if (b.dataset.rename !== undefined) return renameCourseModal();
       state.courseId = b.dataset.id;
       await loadCourse();
@@ -141,20 +144,18 @@ function renderSwitch() {
   });
 }
 
-export const renameCourseModal = () => newCourseModal(state.course);
-
-// Create a course, or rename `existing` when it is given.
-export function newCourseModal(existing = null) {
-  let emoji = existing?.emoji || EMOJIS[0];
-  if (!EMOJIS.includes(emoji)) emoji = EMOJIS[0];
+// Rename the current workspace (it starts out named after the first uploaded file).
+export function renameCourseModal() {
+  const existing = state.course;
+  let emoji = EMOJIS.includes(existing.emoji) ? existing.emoji : EMOJIS[0];
   modal(`
-    <div class="eyebrow">${existing ? "Course settings" : "New notebook"}</div>
-    <h3>${existing ? "Rename course" : "Create a course"}</h3>
-    <p class="muted" style="margin:0 0 16px">One course per subject keeps answers focused on the right slides.</p>
-    <div class="field"><label for="cname">Course name</label><input class="input" id="cname" placeholder="e.g. Data Structures" maxlength="80" value="${existing ? esc(existing.name) : ""}"></div>
+    <div class="eyebrow">Course settings</div>
+    <h3>Rename</h3>
+    <p class="muted" style="margin:0 0 16px">Give it the subject name, so it's easy to find later.</p>
+    <div class="field"><label for="cname">Name</label><input class="input" id="cname" placeholder="e.g. Data Structures" maxlength="80" value="${esc(existing.name)}"></div>
     <div class="field" style="margin-top:14px"><label>Cover</label><div class="emoji-pick">${EMOJIS.map((e) => `<button data-e="${e}" class="${e === emoji ? "on" : ""}">${e}</button>`).join("")}</div></div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:22px">
-      ${state.courseId ? '<button class="btn ghost" data-close>Cancel</button>' : ""}<button class="btn primary" id="create">${existing ? "Save" : "Create course"}</button></div>`,
+      <button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="create">Save</button></div>`,
   (root, close) => {
     const input = $("#cname", root);
     input.focus();
@@ -164,38 +165,46 @@ export function newCourseModal(existing = null) {
     }));
     const submit = async () => {
       const name = input.value.trim();
-      if (!name) { input.focus(); return toast("Give the course a name"); }
-      if (existing) {
-        await api.renameCourse(existing.id, name, emoji);
-        const entry = state.courses.find((x) => x.id === existing.id);
-        if (entry) Object.assign(entry, { name, emoji });
-        close();
-        await loadCourse();
-        render();
-        return toast("Course renamed");
-      }
-      const course = await api.createCourse(name, emoji);
-      state.courses.unshift({ id: course.id, name: course.name, emoji: course.emoji, docs: 0 });
-      state.courseId = course.id;
+      if (!name) { input.focus(); return toast("Give it a name"); }
+      await api.renameCourse(existing.id, name, emoji);
+      const entry = state.courses.find((x) => x.id === existing.id);
+      if (entry) Object.assign(entry, { name, emoji });
       close();
       await loadCourse();
-      go("home");
       render();
+      toast("Renamed");
     };
     $("#create", root).addEventListener("click", submit);
     input.addEventListener("keydown", (e) => e.key === "Enter" && submit());
   });
 }
 
-function renderWelcome(root) {
-  root.innerHTML = `
-    <div class="welcome">
-      <span class="hand">Hello, scholar ✎</span>
-      <h1 class="title">Your notes, <em>but they talk back.</em></h1>
-      <p class="lede">Upload your lecture slides. Ask questions, practise MCQs and get exam papers, all from <span class="hl">your own</span> material.</p>
-      <button class="btn primary big" id="start">${icon("plus")} Create your first course</button>
-    </div>`;
-  $("#start").addEventListener("click", newCourseModal);
+// Upload-first: a new workspace is named after the first file, then the files are read.
+const prettyName = (file) => file.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "My notes";
+const EXT_EMOJI = { pdf: "📕", pptx: "📙", docx: "📘", txt: "📒", md: "📒" };
+
+export async function startFromFiles(files) {
+  const ext = files[0].name.split(".").pop().toLowerCase();
+  const course = await api.createCourse(prettyName(files[0].name), EXT_EMOJI[ext] || "📘");
+  let results;
+  try {
+    ({ results } = await api.upload(course.id, files));
+  } catch (e) {
+    await api.deleteCourse(course.id).catch(() => {});
+    throw e;
+  }
+  const ok = results.filter((r) => r.ok);
+  if (!ok.length) {
+    await api.deleteCourse(course.id).catch(() => {});
+    throw new Error(results.map((r) => `${r.name}: ${r.error}`).join(" · "));
+  }
+  results.filter((r) => r.error).forEach((r) => toast(`${r.name}: ${r.error}`, "error"));
+  toast(`Read ${ok.length} file${ok.length > 1 ? "s" : ""} ✓ Building your study pack…`);
+  state.courses.unshift({ id: course.id, name: course.name, emoji: course.emoji, docs: ok.length });
+  state.courseId = course.id;
+  resetPack(course.id);
+  await loadCourse();
+  if (location.hash === "#/home") render(); else go("home");
 }
 
 export async function deleteCurrentCourse() {

@@ -31,6 +31,8 @@ export const api = {
   llmSettings: () => request("GET", "/api/settings/llm"),
   connectLLM: (provider, api_key, model = "") => request("POST", "/api/settings/llm", { provider, api_key, model }),
   disconnectLLM: () => request("DELETE", "/api/settings/llm"),
+  pack: (id) => request("GET", `${c(id)}/pack`),
+  packPart: (id, part, fresh = false) => request("POST", `${c(id)}/pack/${part}${fresh ? "?fresh=true" : ""}`),
   chunk: (id, chunkId) => request("GET", `${c(id)}/chunks/${chunkId}`),
   ask: (id, question, history, style) => request("POST", `${c(id)}/ask`, { question, history, style }),
   mcq: (id, body) => request("POST", `${c(id)}/mcq`, body),

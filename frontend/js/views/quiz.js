@@ -4,6 +4,7 @@ import { emptyCourse } from "./home.js";
 import { packPart } from "../pack.js";
 import { chosenDocIds, mountSourcePicker, sourcePickerHTML } from "../sources.js";
 import { $, $$, animateRings, esc, icon, ring, showSource, sourceLabel, toast } from "../ui.js";
+import { burst } from "../motion.js";
 
 const LETTERS = ["A", "B", "C", "D"];
 
@@ -112,6 +113,7 @@ export default function quiz(root, ctx) {
         }).join("")}</div>
       </div>`;
     animateRings(root);
+    if (pct >= 0.8) setTimeout(() => burst($(".ring", root), 60), 400); // celebrate a great score
     $("#again", root).addEventListener("click", setup);
     $("#retry", root)?.addEventListener("click", () => { questions = wrong.map((x) => x.q); answers = []; i = 0; show(); });
   }

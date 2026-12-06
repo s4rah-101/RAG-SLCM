@@ -68,7 +68,7 @@ export default function ask(root, ctx) {
 
   function renderThread() {
     if (!thread.length) {
-      threadEl.innerHTML = `<div style="margin-top:10px"><span class="hand" style="font-size:26px">Try asking…</span>
+      threadEl.innerHTML = `<div style="margin-top:10px"><span class="hand">Try asking…</span>
         <div class="suggest">${suggestions.map((s) => `<button data-sg="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>`;
       $$("[data-sg]", threadEl).forEach((b) => b.addEventListener("click", () => send(b.dataset.sg)));
       return;

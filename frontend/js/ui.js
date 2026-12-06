@@ -88,7 +88,10 @@ export function toast(msg, kind = "") {
   el.className = `toast ${kind}`;
   el.textContent = msg;
   $("#toasts").append(el);
-  setTimeout(() => el.remove(), kind === "error" ? 5000 : 3000);
+  setTimeout(() => {
+    if (!window.gsap) return el.remove();
+    window.gsap.to(el, { x: 60, opacity: 0, duration: 0.35, ease: "power2.in", onComplete: () => el.remove() });
+  }, kind === "error" ? 5000 : 3000);
 }
 
 export function modal(html, onMount) {

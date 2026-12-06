@@ -155,6 +155,13 @@ def self_test() -> None:
     try:
         reply = chat("Reply with the single word: ok", "ping", max_tokens=300, temperature=0)
         print(f"[llm] self-test OK: {provider()} / {_model(provider())} replied {reply.strip()[:40]!r}")
+        # A request the size of a real one (passages in, a JSON quiz out), as the app sends.
+        notes = ("A process is a program in execution. The operating system schedules processes on the CPU "
+                 "using algorithms such as round robin, shortest job first and priority scheduling. ") * 40
+        data = chat_json("Write multiple-choice questions from the notes. Return "
+                         '{"questions":[{"stem":"...","options":["..."],"answer":0}]}',
+                         "NOTES:\n" + notes + "\n\nWrite 5 questions.", max_tokens=4000)
+        print(f"[llm] self-test JSON OK: {len((data or {}).get('questions', []))} questions")
     except LLMError as exc:
         print(f"[llm] self-test FAILED: {exc}")
 

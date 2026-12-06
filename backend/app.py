@@ -241,8 +241,14 @@ PACK_PARTS = {
 
 
 def _pack(course: dict) -> dict:
+    """The cached pack, or {} if the files changed since, or if it was made offline
+    and an AI is connected now (so it is rebuilt with the AI)."""
     pack = course.get("pack") or {}
-    return pack if pack.get("docs_version") == course.get("docs_version", 0) else {}
+    if pack.get("docs_version") != course.get("docs_version", 0):
+        return {}
+    if llm.available() and pack.get("made_with") != llm.provider():
+        return {}
+    return pack
 
 
 @app.get("/api/courses/{cid}/pack")
@@ -265,7 +271,8 @@ def make_pack_part(cid: str, part: str, fresh: bool = False):
     elif part == "flashcards":
         result = {"cards": result}
     course = store.load(cid)  # re-read: other parts may have been saved meanwhile
-    pack = _pack(course) or {"docs_version": course.get("docs_version", 0)}
+    pack = _pack(course) or {"docs_version": course.get("docs_version", 0),
+                             "made_with": llm.provider() if llm.available() else "offline"}
     pack[part] = result
     course["pack"] = pack
     store.save(course)

@@ -22,9 +22,9 @@ services:
         value: 3.11.9
       - key: LOCK_AI_SETTINGS  # the AI key can't be changed from the website
         value: "1"
-      - key: LLM_PROVIDER
-        value: gemini
-      - key: LLM_API_KEY       # your Gemini key
+      - key: LLM_PROVIDER      # groq: Gemini refuses requests from Render's Singapore servers
+        value: groq            # ("User location is not supported")
+      - key: LLM_API_KEY       # your Groq key (console.groq.com/keys)
         sync: false
       - key: SUPABASE_URL      # Supabase > Project Settings > API > Project URL
         sync: false

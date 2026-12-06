@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 
 import httpx
 
@@ -80,17 +81,28 @@ def chat(system: str, user: str, max_tokens: int = 1800, temperature: float = 0.
             return "".join(b.get("text", "") for b in r.json()["content"])
 
         base = os.getenv("LLM_BASE_URL", "").strip() or OPENAI_COMPATIBLE[p][0]
-        r = httpx.post(
-            f"{base.rstrip('/')}/chat/completions",
-            headers={"Authorization": f"Bearer {key or 'ollama'}"},
-            json={
-                "model": _model(p),
-                "temperature": temperature,
-                "max_tokens": max_tokens,
-                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            },
-            timeout=120,
-        )
+        if p == "groq":
+            # Groq's free tier counts prompt + max_tokens against a tokens-per-minute limit.
+            # Llama models don't "think" first, so 4000 is plenty even for an exam paper.
+            max_tokens = min(max_tokens, int(os.getenv("LLM_MAX_TOKENS") or 4000))
+        for attempt in range(3):
+            r = httpx.post(
+                f"{base.rstrip('/')}/chat/completions",
+                headers={"Authorization": f"Bearer {key or 'ollama'}"},
+                json={
+                    "model": _model(p),
+                    "temperature": temperature,
+                    "max_tokens": max_tokens,
+                    "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                },
+                timeout=120,
+            )
+            if r.status_code != 429 or attempt == 2:
+                break
+            # Rate limited ("too many tokens this minute"): wait as long as the server asks, then retry.
+            wait = min(float(r.headers.get("retry-after") or 10), 30)
+            print(f"[llm] {p} rate limit, retrying in {wait:.0f}s")
+            time.sleep(wait)
         r.raise_for_status()
         return r.json()["choices"][0]["message"]["content"] or ""
     except httpx.HTTPStatusError as exc:

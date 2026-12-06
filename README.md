@@ -77,7 +77,7 @@ Inkling creates a private bucket called `inkling` by itself on first start.
 
 | Secret | Value |
 |---|---|
-| `LLM_API_KEY` | your Gemini key ([aistudio.google.com/apikey](https://aistudio.google.com/apikey)) |
+| `LLM_API_KEY` | your **Groq** key ([console.groq.com/keys](https://console.groq.com/keys)). Gemini can't be used here: Google refuses requests from Render's Singapore servers ("User location is not supported"). |
 | `SUPABASE_URL` | the Project URL from Supabase |
 | `SUPABASE_SERVICE_KEY` | the secret key from Supabase |
 

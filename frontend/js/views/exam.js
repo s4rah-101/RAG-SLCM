@@ -101,10 +101,12 @@ export default async function exam(root, ctx) {
     const btn = e.currentTarget;
     btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Setting the paper…';
     area.innerHTML = `<div class="sheet"><div class="skeleton" style="height:22px;width:60%;margin:0 auto 10px"></div><div class="skeleton" style="height:16px;width:40%;margin:0 auto 30px"></div>${"<div class='skeleton' style='height:18px;margin:14px 0'></div>".repeat(10)}</div>`;
+    const print = $("#print", root);
     try {
       s.paper = await api.paper(ctx.courseId, { preset: s.preset, institute: s.institute, course_title: s.title, topic: s.topic, doc_ids: chosenDocIds(ctx) });
-      $("#print", root).disabled = false;
+      print.disabled = false;
     } catch (err) { toast(err.message, "error"); }
+    if (!btn.isConnected) return; // user moved to another tab meanwhile; the paper shows when they come back
     btn.disabled = false; btn.innerHTML = `${icon("refresh")} Regenerate`;
     renderPaper();
   });

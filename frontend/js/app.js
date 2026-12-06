@@ -12,6 +12,7 @@ import progress from "./views/progress.js";
 import practice from "./views/practice.js";
 import start from "./views/start.js";
 import { resetPack } from "./pack.js";
+import { enter, initMotion, moveTabInk, switchTheme } from "./motion.js";
 
 // Every screen belongs to one of five tabs, so the top bar stays short and simple.
 const VIEWS = {
@@ -47,11 +48,11 @@ function applyTheme(t) {
   const dark = t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   $("#theme-toggle").innerHTML = icon(dark ? "sun" : "moon");
 }
-$("#theme-toggle").addEventListener("click", () => {
+$("#theme-toggle").addEventListener("click", (e) => {
   const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   const next = cur === "dark" ? "light" : "dark";
   store.set("theme", next);
-  applyTheme(next);
+  switchTheme(() => applyTheme(next), e.currentTarget); // ink spreads from the button
 });
 applyTheme(store.get("theme"));
 
@@ -72,8 +73,7 @@ async function render() {
   renderNav(view);
   const root = $("#view");
   root.innerHTML = "";
-  root.style.animation = "none"; void root.offsetWidth; root.style.animation = "";
-  if (!state.courseId) return start(root, { courseId: null, status: state.status, connectAI });
+  if (!state.courseId) { start(root, { courseId: null, status: state.status, connectAI }); return enter(root); }
   const ctx = {
     courseId: state.courseId, course: state.course, status: state.status, params, go,
     refresh: async () => { await loadCourse(); },
@@ -86,12 +86,14 @@ async function render() {
     console.error(e);
     root.innerHTML = `<div class="card pad empty"><span class="hand">Oops.</span><p>${esc(e.message)}</p></div>`;
   }
+  enter(root); // animate the new screen in (js/motion.js)
 }
 
 function renderNav(view) {
   const active = VIEWS[view].tab;
   $("#nav").innerHTML = TABS.map(([k, label, ico]) =>
     `<a href="#/${k}" class="${k === active ? "active" : ""}" ${k === active ? 'aria-current="page"' : ""}>${icon(ico)}<span>${label}</span></a>`).join("");
+  moveTabInk($("#nav"));
   window.scrollTo(0, 0);
 }
 
@@ -128,8 +130,7 @@ function renderSwitch() {
     menu.innerHTML = state.courses.map((x) =>
       `<button data-id="${x.id}" class="${x.id === state.courseId ? "active" : ""}"><span>${esc(x.emoji)}</span><span style="flex:1">${esc(x.name)}</span><small class="muted">${x.docs}</small></button>`).join("") +
       `<hr><button data-rename>${icon("edit").replace("<svg", '<svg style="width:16px;height:16px"')} Rename this course</button>` +
-      `<button data-new>${icon("upload").replace("<svg", '<svg style="width:16px;height:16px"')} Upload a new PDF</button>` +
-      (state.status?.auth ? `<hr><button data-logout>${icon("x").replace("<svg", '<svg style="width:16px;height:16px"')} Sign out</button>` : "");
+      `<button data-new>${icon("upload").replace("<svg", '<svg style="width:16px;height:16px"')} Upload a new PDF</button>`;
     el.append(menu);
     menu.addEventListener("click", async (ev) => {
       const b = ev.target.closest("button");
@@ -137,7 +138,6 @@ function renderSwitch() {
       menu.remove();
       if (b.dataset.new !== undefined) return go("new");
       if (b.dataset.rename !== undefined) return renameCourseModal();
-      if (b.dataset.logout !== undefined) { await api.logout(); location.href = "/login.html"; return; }
       state.courseId = b.dataset.id;
       await loadCourse();
       render();
@@ -227,9 +227,36 @@ async function loadStatus() {
     pill.innerHTML = `<i></i><span>${s.online ? "AI on" : "Connect AI"}</span>`;
     pill.title = s.online ? `AI connected: ${s.provider} · ${s.model}. Click to change.`
       : "No AI connected: answers are quoted straight from your notes. Click to add your API key.";
+    renderAccount();
   } catch { /* server down; views will show errors */ }
 }
 $("#status-pill").addEventListener("click", () => connectAI());
+
+// ------------------------------------------------------------ signed-in account (top right)
+function renderAccount() {
+  const el = $("#account");
+  const u = state.status?.user;
+  if (!u) { el.innerHTML = ""; return; }
+  el.innerHTML = `<button class="account-btn" id="account-btn" title="${esc(u.name)} · ${esc(u.email)}"
+      aria-haspopup="true" aria-label="Account">${esc((u.name || u.email).trim()[0].toUpperCase())}</button>`;
+  $("#account-btn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const open = $(".course-menu", el);
+    if (open) return open.remove();
+    const menu = document.createElement("div");
+    menu.className = "course-menu account-menu";
+    menu.innerHTML = `<div class="who"><b>${esc(u.name)}</b><small class="muted">${esc(u.email)}</small></div><hr>
+      <button data-logout>${icon("x").replace("<svg", '<svg style="width:16px;height:16px"')} Sign out</button>`;
+    el.append(menu);
+    menu.addEventListener("click", async (ev) => {
+      if (!ev.target.closest("[data-logout]")) return;
+      await api.logout();
+      store.set("course", "");
+      location.href = "/login.html";
+    });
+    document.addEventListener("click", () => menu.remove(), { once: true });
+  });
+}
 
 export async function connectAI() {
   const s = await api.llmSettings();
@@ -303,6 +330,7 @@ function aiLockedModal(s) {
 }
 
 window.addEventListener("hashchange", render);
+initMotion();
 (async () => {
   await Promise.all([loadStatus(), loadCourses().catch((e) => toast(e.message, "error"))]);
   render();

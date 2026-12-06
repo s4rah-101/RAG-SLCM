@@ -8,10 +8,15 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%231f1b16'/><rect x='6' y='17' width='20' height='7' rx='2' fill='%23ffe45c'/><text x='16' y='22' text-anchor='middle' font-family='Georgia' font-size='18' font-style='italic' fill='%23f6f1e7'>i</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,400;1,9..144,600&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Caveat:wght@500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Geist+Mono:wght@400;600&family=Instrument+Serif:ital@0;1&family=Caveat:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js" defer></script>
 </head>
 <body>
+  <!-- Background: slow aurora, dot grid and film grain (animated by js/motion.js). -->
+  <div class="backdrop" aria-hidden="true"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i><i class="grid"></i><i class="grain"></i></div>
+  <div class="cursor-glow" aria-hidden="true"></div>
+  <div class="scroll-bar" aria-hidden="true"></div>
   <!-- One simple top bar: brand · 5 tabs · course + settings. On phones the tabs move to a bottom bar. -->
   <header class="topbar">
     <a class="brand" href="#/home" aria-label="Inkling home">
@@ -23,6 +28,7 @@
       <div class="course-switch" id="course-switch"></div>
       <button class="ai-dot" id="status-pill" title="AI connection"></button>
       <button class="icon-btn" id="theme-toggle" aria-label="Toggle dark mode"></button>
+      <div class="account" id="account"></div>
     </div>
   </header>
 

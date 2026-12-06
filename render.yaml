@@ -26,8 +26,6 @@ services:
         value: gemini
       - key: LLM_API_KEY       # your Gemini key
         sync: false
-      - key: APP_PASSWORD      # the site password your team uses to sign in
-        sync: false
       - key: SUPABASE_URL      # Supabase > Project Settings > API > Project URL
         sync: false
       - key: SUPABASE_SERVICE_KEY  # Supabase > Project Settings > API Keys > secret key

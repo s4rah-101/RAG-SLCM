@@ -28,6 +28,9 @@ http://127.0.0.1:8765. In VS Code you can also press **F5** (debug config "Inkli
 
 ### Use it
 
+0. **Create an account.** The first screen is the sign-in page: click **Create an account**, enter
+   your name, email and a password (8+ characters). Each account has its own courses; nobody else
+   sees them. Sign out from the round initial at the top right.
 1. **Connect your AI** (once): click **Connect AI** in the top bar, pick a provider, paste your key,
    press **Connect & test**. Gemini and Groq give free keys. The key is tested first, then saved only
    in the local `.env` file (git-ignored), so nobody else sees it.
@@ -75,7 +78,6 @@ Inkling creates a private bucket called `inkling` by itself on first start.
 | Secret | Value |
 |---|---|
 | `LLM_API_KEY` | your Gemini key ([aistudio.google.com/apikey](https://aistudio.google.com/apikey)) |
-| `APP_PASSWORD` | a password for your team; anyone opening the site types it once |
 | `SUPABASE_URL` | the Project URL from Supabase |
 | `SUPABASE_SERVICE_KEY` | the secret key from Supabase |
 
@@ -88,17 +90,24 @@ Good to know:
 - Supabase **pauses free projects after a week without use**. Data stays; un-pause it from the
   Supabase dashboard. Free storage is 1 GB, with files up to 50 MB.
 - On the server the AI key is read-only (`LOCK_AI_SETTINGS=1`): it comes only from Render's settings.
-- Everyone on the site shares the same courses; there are no per-user accounts.
+- Anyone with the link can create an account. Each account sees only its own courses, but all
+  accounts share the one Gemini key (and its free daily quota).
 - On your laptop nothing changes: without `SUPABASE_URL` the app keeps using the local `data/` folder.
 
----|---|
-| `APP_PASSWORD` | Turns on the sign-in page (see `backend/auth.py`). Changing it signs everyone out. |
-| `LOCK_AI_SETTINGS=1` | The AI key comes only from Render's environment; the Connect AI dialog becomes read-only. |
-| `DATA_DIR=/var/data` | Courses and PDFs are saved on the persistent disk, so they survive restarts and deploys. |
+## Accounts and sign-in
 
-Cost: a persistent disk needs Render's **Starter** instance (about $7/month) plus about $0.25/month
-for the 1 GB disk. Render's free instances have no disk, so uploads would be lost on every restart.
-Everyone on the site shares the same courses; there are no per-user accounts.
+[`backend/auth.py`](backend/auth.py) handles accounts, with no extra service:
+
+- **Sign up** stores `users/<id>.json` (in `data/` or Supabase, like the courses) with the name,
+  email, a random salt and the **scrypt hash** of the password. The password itself is never saved.
+- **Sign in** hashes the typed password with that salt and compares. Wrong tries wait 1 second.
+- A **signed cookie** (user id + expiry + HMAC signature) keeps you signed in for 30 days.
+  The signing secret is `SESSION_SECRET`, or one made once and saved at `secrets/session.key`.
+- A **middleware** runs before every request: no valid cookie → login page (or 401 for the API);
+  a course that isn't yours → 404. Every course stores its `owner`.
+- Courses made before accounts existed go to the **first account** created.
+- Not built yet: password reset by email. To reset someone's password, delete their
+  `users/<id>.json` and let them sign up again (their courses stay linked to the same email).
 
 ---
 
@@ -139,8 +148,10 @@ Supported uploads: **PDF, PPTX (incl. speaker notes & tables), DOCX, MD, TXT**.
 | Key terms | `backend/rag/keyterms.py` | TF-IDF over 1–3-word phrases, plus a bonus for terms the notes explicitly *define* ("X is…", "called X", "Full Name (ACR)"). Co-occurrence builds the concept graph. |
 | Generate | `backend/rag/generators.py`, `llm.py` | Retrieved passages are numbered `[1]…[n]` and sent with strict instructions; JSON output for MCQs and papers. If the AI fails, it falls back to the offline generator. |
 | API | `backend/app.py` | FastAPI endpoints under `/api`; also serves `frontend/`. |
-| Storage | `backend/store.py` | One JSON file per course in `data/courses/`; uploads in `data/uploads/`. |
-| UI | `frontend/` | Vanilla HTML/CSS/JS modules, no build step. `js/views/*` has one file per screen. |
+| Storage | `backend/store.py` | One JSON file per course in `data/courses/`; uploads in `data/uploads/` (or Supabase Storage). |
+| Accounts | `backend/auth.py` | Sign up / sign in with scrypt-hashed passwords, a signed cookie, and owner checks on every course. |
+| UI | `frontend/` | Vanilla HTML/CSS/JS modules, no build step. `js/views/*` has one file per screen; `css/styles.css` holds the "Lumen" look (dark/light themes as CSS variables). |
+| Motion | `frontend/js/motion.js` | All animation, with [GSAP](https://gsap.com) from a CDN: words rising in, staggered cards, sliding tab pill, 3D tilt, magnetic buttons, count-up numbers, quiz shake/confetti, theme-switch reveal. If GSAP doesn't load, or the user asks for reduced motion, the app works the same without it. |
 
 ## Suggested team split (5 members)
 
@@ -156,5 +167,3 @@ Supported uploads: **PDF, PPTX (incl. speaker notes & tables), DOCX, MD, TXT**.
 - Photograph a handwritten answer → OCR → grade with the viva grader.
 - "Exam in N days" study planner from weak topics.
 - Retrieval evaluation dashboard (hit-rate@k on a labelled question set).
-
-There is no login: the server listens only on 127.0.0.1, so keep it that way and don't expose it publicly.

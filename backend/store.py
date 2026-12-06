@@ -157,14 +157,39 @@ def _read(cid: str) -> dict:
         return _courses[cid]
 
 
-def list_courses() -> list[dict]:
+def _all_courses() -> list[dict]:
     out = []
     for name in FILES.list("courses"):
         if name.endswith(".json"):
             try:
-                c = _read(name[:-5])
+                out.append(_read(name[:-5]))
             except KeyError:
                 continue
+    return out
+
+
+def owns(cid: str, owner: str) -> bool:
+    """Is this course owner's? (False if there's no such course.)"""
+    try:
+        return _read(cid).get("owner") == owner
+    except KeyError:
+        return False
+
+
+def adopt_unowned(owner: str) -> None:
+    """Give courses made before accounts existed to `owner` (the first account)."""
+    for c in _all_courses():
+        if not c.get("owner"):
+            course = load(c["id"])
+            course["owner"] = owner
+            save(course)
+
+
+def list_courses(owner: str) -> list[dict]:
+    """The courses that belong to `owner`, most recently changed first."""
+    out = []
+    for c in _all_courses():
+        if c.get("owner") == owner:
             out.append({"id": c["id"], "name": c["name"], "emoji": c.get("emoji", "📘"),
                         "docs": len(c["docs"]), "created": c["created"], "updated": c.get("updated", c["created"])})
     return sorted(out, key=lambda c: c["updated"], reverse=True)
@@ -183,8 +208,8 @@ def save(course: dict) -> None:
         _courses[course["id"]] = copy.deepcopy(course)
 
 
-def create(name: str, emoji: str = "📘") -> dict:
-    course = {"id": new_id(), "name": name.strip() or "Untitled course", "emoji": emoji,
+def create(name: str, owner: str, emoji: str = "📘") -> dict:
+    course = {"id": new_id(), "owner": owner, "name": name.strip() or "Untitled course", "emoji": emoji,
               "created": time.time(), "docs": [], "mastery": {}, "activity": [], "version": 0}
     save(course)
     return course

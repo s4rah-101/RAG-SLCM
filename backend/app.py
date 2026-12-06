@@ -3,7 +3,8 @@
     .venv\\Scripts\\python -m uvicorn app:app --app-dir backend --port 8765
 
 All endpoints live under /api; the frontend is served as static files at /.
-On a public server set APP_PASSWORD (site password, see auth.py) and LOCK_AI_SETTINGS=1.
+Everyone signs in with their own account (see auth.py); each course belongs to one account.
+On a public server also set LOCK_AI_SETTINGS=1.
 """
 from __future__ import annotations
 
@@ -55,28 +56,48 @@ def index_with_docs(cid: str, doc_ids: list[str] | None = None):
 
 # ------------------------------------------------------------------ status, health, sign-in
 @app.get("/api/status")
-def status():
+def status(request: Request):
+    user = auth.get_user(request.state.user)
     return {"llm": llm.describe(), "semantic": os.getenv("SEMANTIC_SEARCH") == "1",
-            "auth": auth.enabled(), "ai_locked": ai_locked()}
+            "user": auth.public(user) if user else None, "ai_locked": ai_locked()}
 
 
 @app.get("/api/health")
-def health():  # for the host's health check; open even when a password is set
+def health():  # for the host's health check; open without signing in
     return {"ok": True}
 
 
-class Login(BaseModel):
+class SignUp(BaseModel):
+    name: str
+    email: str
     password: str
+
+
+class Login(BaseModel):
+    email: str
+    password: str
+
+
+def _signed_in_as(user: dict, request: Request) -> JSONResponse:
+    response = JSONResponse({"user": auth.public(user)})
+    auth.set_cookie(response, request, user["id"])
+    return response
+
+
+@app.post("/api/signup")
+def signup(body: SignUp, request: Request):
+    try:
+        return _signed_in_as(auth.sign_up(body.name, body.email, body.password), request)
+    except auth.AuthError as e:
+        raise HTTPException(400, str(e))
 
 
 @app.post("/api/login")
 def login(body: Login, request: Request):
-    if auth.enabled() and not auth.password_ok(body.password):
-        time.sleep(1)  # makes guessing the password slow
-        raise HTTPException(401, "That's not the password.")
-    response = JSONResponse({"ok": True})
-    auth.set_cookie(response, request)
-    return response
+    try:
+        return _signed_in_as(auth.sign_in(body.email, body.password), request)
+    except auth.AuthError as e:
+        raise HTTPException(401, str(e))
 
 
 @app.post("/api/logout")
@@ -161,13 +182,13 @@ class NewCourse(BaseModel):
 
 
 @app.get("/api/courses")
-def courses():
-    return store.list_courses()
+def courses(request: Request):
+    return store.list_courses(request.state.user)  # only this account's courses
 
 
 @app.post("/api/courses")
-def create_course(body: NewCourse):
-    return store.create(body.name, body.emoji)
+def create_course(body: NewCourse, request: Request):
+    return store.create(body.name, request.state.user, body.emoji)
 
 
 @app.patch("/api/courses/{cid}")

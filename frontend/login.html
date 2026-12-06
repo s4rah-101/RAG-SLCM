@@ -7,43 +7,128 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%231f1b16'/><rect x='6' y='17' width='20' height='7' rx='2' fill='%23ffe45c'/><text x='16' y='22' text-anchor='middle' font-family='Georgia' font-size='18' font-style='italic' fill='%23f6f1e7'>i</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,600&family=Instrument+Sans:wght@400;600&family=Caveat:wght@700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Geist+Mono:wght@400;600&family=Instrument+Serif:ital@0;1&family=Caveat:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js" defer></script>
   <script>try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
   <style>
-    .login { max-width: 420px; margin: 12vh auto 0; padding: 0 20px; text-align: center; }
-    .login .brand-mark { margin: 0 auto 14px; width: 54px; height: 54px; font-size: 30px; }
-    .login form { text-align: left; margin-top: 22px; display: grid; gap: 14px; }
+    /* Two halves: what Inkling does (left), and the sign-in card (right). Phones: stacked. */
+    .login-wrap { min-height: 100vh; display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; gap: 40px;
+      max-width: 1120px; margin: 0 auto; padding: 40px clamp(18px, 4vw, 40px); }
+    .pitch .brand { margin-bottom: 34px; }
+    .pitch h1.title { font-size: clamp(44px, 6.4vw, 78px); margin: 18px 0 14px; }
+    .pitch .lede { font-size: 17px; }
+    .feats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
+    .demo { margin-top: 30px; max-width: 470px; padding: 18px 20px; }
+    .demo .q { display: inline-block; background: linear-gradient(135deg, var(--pen), color-mix(in srgb, var(--pen) 60%, var(--cyan)));
+      color: #fff; padding: 9px 15px; border-radius: 16px 16px 4px 16px; font-weight: 500; font-size: 14px; float: right; }
+    .demo .a { clear: both; padding-top: 14px; font-size: 14.5px; color: var(--ink-2); display: flex; gap: 12px; }
+    .demo .a .msg-who { flex: none; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; color: var(--on-hl);
+      font: italic 400 20px/1 var(--italic); background: conic-gradient(from 210deg, var(--lime), var(--cyan), var(--pen), var(--lime)); }
+    .login { width: 100%; max-width: 430px; justify-self: center; }
+    .login form { text-align: left; display: grid; gap: 15px; padding: 30px; }
+    .login form h2 { font: 700 26px/1.1 var(--serif); letter-spacing: -.03em; margin: 0; }
+    .login form p { margin: -8px 0 4px; }
     .login .btn { justify-content: center; }
+    .login .switch { margin-top: 18px; text-align: center; }
+    .login .switch button { background: none; border: 0; padding: 0; color: var(--pen); font: inherit; font-weight: 600; cursor: pointer; }
+    .login .switch button:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .login [hidden] { display: none; }
+    @media (max-width: 860px) {
+      .login-wrap { grid-template-columns: 1fr; gap: 28px; padding-top: 28px; }
+      .demo, .feats { display: none; }
+      .pitch { text-align: center; } .pitch .brand { justify-content: center; margin-bottom: 18px; }
+      .pitch h1.title { font-size: 46px; }
+    }
   </style>
 </head>
-<!-- Shown only when the site has a password (APP_PASSWORD on the server). -->
+<!-- Sign in, or create an account. The page switches between the two without reloading. -->
 <body>
-  <main class="login">
-    <span class="brand-mark">i</span>
-    <span class="hand">Welcome back ✎</span>
-    <h1 class="title">Inkling</h1>
-    <p class="lede">This study space is private. Enter the password your team shared with you.</p>
-    <form class="card pad" id="f">
-      <div class="field"><label for="pw">Password</label>
-        <input class="input" id="pw" type="password" autocomplete="current-password" required autofocus></div>
-      <div id="msg"></div>
-      <button class="btn primary big" id="go" type="submit">Sign in</button>
-    </form>
-  </main>
+  <!-- Background: slow aurora, dot grid and film grain (animated by js/motion.js). -->
+  <div class="backdrop" aria-hidden="true"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i><i class="grid"></i><i class="grain"></i></div>
+  <div class="cursor-glow" aria-hidden="true"></div>
+  <div class="login-wrap">
+    <section class="pitch">
+      <span class="brand"><span class="brand-mark">i</span><span class="brand-text">Inkling<small>Your slides, answered</small></span></span>
+      <span class="hand" id="hello">Welcome back</span>
+      <h1 class="title">Your slides, <em>answered.</em></h1>
+      <p class="lede">Upload lecture PDFs and get a summary, cited answers, MCQs, flashcards, exam papers and a spoken viva, all made from your own notes.</p>
+      <div class="feats">
+        <span class="chip hl-chip" style="--hl:var(--hl-yellow)">Cited answers</span>
+        <span class="chip hl-chip" style="--hl:var(--hl-mint)">MCQ quizzes</span>
+        <span class="chip hl-chip" style="--hl:var(--hl-pink)">Exam papers</span>
+        <span class="chip hl-chip" style="--hl:var(--hl-blue)">Flashcards</span>
+        <span class="chip hl-chip" style="--hl:var(--hl-orange)">Viva voce</span>
+      </div>
+      <div class="card demo" aria-hidden="true">
+        <span class="q">What is paging?</span>
+        <div class="a"><span class="msg-who">i</span><span>Paging splits memory into fixed-size frames, and a page table maps each page to a frame <span class="cite">1</span></span></div>
+      </div>
+    </section>
+    <main class="login">
+      <form class="card" id="f">
+        <h2 id="heading">Sign in</h2>
+        <p class="muted" id="lede">Pick up where you left off.</p>
+        <div class="field" id="name-field" hidden><label for="name">Your name</label>
+          <input class="input" id="name" autocomplete="name" maxlength="60"></div>
+        <div class="field"><label for="email">Email</label>
+          <input class="input" id="email" type="email" autocomplete="email" required autofocus></div>
+        <div class="field"><label for="pw">Password</label>
+          <input class="input" id="pw" type="password" autocomplete="current-password" minlength="8" required></div>
+        <div id="msg"></div>
+        <button class="btn primary big" id="go" type="submit">Sign in</button>
+      </form>
+      <p class="muted switch" id="switch"></p>
+    </main>
+  </div>
   <script>
-    document.getElementById("f").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const go = document.getElementById("go"), msg = document.getElementById("msg");
-      go.disabled = true; go.textContent = "Checking…"; msg.innerHTML = "";
-      const res = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: document.getElementById("pw").value }) });
-      if (res.ok) { location.href = "/"; return; }
-      const data = await res.json().catch(() => ({}));
-      msg.innerHTML = '<div class="guard"></div>';
-      msg.firstChild.textContent = data.detail || "Couldn't sign in.";
-      go.disabled = false; go.textContent = "Sign in";
+    const $ = (id) => document.getElementById(id);
+    let mode = location.hash === "#signup" ? "signup" : "login";
+
+    function show() {
+      const signup = mode === "signup";
+      $("name-field").hidden = !signup;
+      $("name").required = signup;
+      $("pw").autocomplete = signup ? "new-password" : "current-password";
+      $("hello").textContent = signup ? "Nice to meet you" : "Welcome back";
+      $("heading").textContent = signup ? "Create your account" : "Sign in";
+      $("lede").textContent = signup ? "Your courses and notes stay private to you." : "Pick up where you left off.";
+      $("go").textContent = signup ? "Create account" : "Sign in";
+      $("switch").innerHTML = signup ? 'Already have an account? <button type="button">Sign in</button>'
+                                     : 'New here? <button type="button">Create an account</button>';
+      $("msg").innerHTML = "";
+    }
+
+    $("switch").addEventListener("click", (e) => {
+      if (!e.target.closest("button")) return;
+      mode = mode === "signup" ? "login" : "signup";
+      history.replaceState(null, "", mode === "signup" ? "#signup" : "#");
+      show();
+      (mode === "signup" ? $("name") : $("email")).focus();
     });
+
+    $("f").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const go = $("go"), label = go.textContent;
+      go.disabled = true; go.textContent = "One moment…"; $("msg").innerHTML = "";
+      const body = { email: $("email").value, password: $("pw").value };
+      if (mode === "signup") body.name = $("name").value;
+      const res = await fetch(mode === "signup" ? "/api/signup" : "/api/login",
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+        .catch(() => null);
+      if (res && res.ok) { location.href = "/"; return; }
+      const data = res ? await res.json().catch(() => ({})) : {};
+      $("msg").innerHTML = '<div class="guard"></div>';
+      $("msg").firstChild.textContent = typeof data.detail === "string" ? data.detail
+        : res ? "Please check the fields and try again." : "Can't reach the server. Try again in a moment.";
+      go.disabled = false; go.textContent = label;
+    });
+
+    show();
+  </script>
+  <script type="module">
+    import { introLogin } from "/js/motion.js";
+    addEventListener("load", introLogin); // GSAP (deferred) is ready by then
   </script>
 </body>
 </html>

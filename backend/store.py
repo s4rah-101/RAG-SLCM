@@ -120,7 +120,8 @@ class SupabaseFiles:
 
 
 def _files():
-    url, key = os.getenv("SUPABASE_URL", "").strip(), os.getenv("SUPABASE_SERVICE_KEY", "").strip()
+    # Keys never contain spaces; drop any line break that sneaks in when a key is pasted.
+    url, key = os.getenv("SUPABASE_URL", "").strip(), "".join(os.getenv("SUPABASE_SERVICE_KEY", "").split())
     if url and key:
         print(f"[store] saving courses and uploads in Supabase Storage ({url})")
         return SupabaseFiles(url, key, os.getenv("SUPABASE_BUCKET", "inkling").strip() or "inkling")

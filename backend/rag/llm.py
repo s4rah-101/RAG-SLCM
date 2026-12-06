@@ -62,7 +62,7 @@ def _model(p: str) -> str:
 
 def chat(system: str, user: str, max_tokens: int = 1800, temperature: float = 0.3) -> str:
     p = provider()
-    key = os.getenv("LLM_API_KEY", "").strip()
+    key = "".join(os.getenv("LLM_API_KEY", "").split())  # no line breaks from pasting
     try:
         if p == "anthropic":
             r = httpx.post(

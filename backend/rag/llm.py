@@ -18,11 +18,18 @@ import httpx
 
 OPENAI_COMPATIBLE = {
     "openai": ("https://api.openai.com/v1", "gpt-4o-mini"),
-    "groq": ("https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
+    "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b"),  # Llama 3.3 70B was retired in 2026
     "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash"),
     "ollama": ("http://localhost:11434/v1", "llama3.1"),
 }
 ANTHROPIC_DEFAULT_MODEL = "claude-sonnet-5-5"
+
+# If a provider retires its model ("model_not_found"), Inkling asks the provider which models
+# exist and switches to the first one from this list (or any chat model) by itself.
+PREFERRED = {
+    "groq": ["openai/gpt-oss-120b", "qwen/qwen3.6-27b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b"],
+}
+_switched: dict[str, str] = {}  # provider -> model picked after the configured one disappeared
 
 # Shown in the app's "Connect AI" screen.
 PROVIDERS = {
@@ -58,7 +65,23 @@ def describe() -> dict:
 
 def _model(p: str) -> str:
     default = ANTHROPIC_DEFAULT_MODEL if p == "anthropic" else OPENAI_COMPATIBLE[p][1]
-    return os.getenv("LLM_MODEL", "").strip() or default
+    return _switched.get(p) or os.getenv("LLM_MODEL", "").strip() or default
+
+
+def _pick_model(p: str, base: str, key: str, gone: str) -> str | None:
+    """The configured model no longer exists: list the provider's models and choose another."""
+    try:
+        r = httpx.get(f"{base.rstrip('/')}/models", headers={"Authorization": f"Bearer {key}"}, timeout=30)
+        r.raise_for_status()
+        ids = [m["id"] for m in r.json().get("data", []) if m.get("active", True)]
+    except (httpx.HTTPError, KeyError, ValueError):
+        return None
+    chat = [i for i in ids if i != gone and not re.search(r"whisper|guard|tts|embed|playai|orpheus|compound", i, re.I)]
+    choice = next((m for m in PREFERRED.get(p, []) if m in chat), chat[0] if chat else None)
+    if choice:
+        print(f"[llm] {p}: model '{gone}' is gone, switching to '{choice}'")
+        _switched[p] = choice
+    return choice
 
 
 def chat(system: str, user: str, max_tokens: int = 1800, temperature: float = 0.3) -> str:
@@ -85,24 +108,34 @@ def chat(system: str, user: str, max_tokens: int = 1800, temperature: float = 0.
             # Groq's free tier counts prompt + max_tokens against a tokens-per-minute limit.
             # Llama models don't "think" first, so 4000 is plenty even for an exam paper.
             max_tokens = min(max_tokens, int(os.getenv("LLM_MAX_TOKENS") or 4000))
-        for attempt in range(3):
-            r = httpx.post(
-                f"{base.rstrip('/')}/chat/completions",
-                headers={"Authorization": f"Bearer {key or 'ollama'}"},
-                json={
-                    "model": _model(p),
-                    "temperature": temperature,
-                    "max_tokens": max_tokens,
-                    "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                },
-                timeout=120,
-            )
-            if r.status_code != 429 or attempt == 2:
+        for attempt in range(4):
+            model = _model(p)
+            body = {
+                "model": model,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            }
+            if p == "groq" and model.startswith("openai/gpt-oss"):
+                body["reasoning_effort"] = "low"  # it "thinks" before answering; keep that short
+            r = httpx.post(f"{base.rstrip('/')}/chat/completions", headers={"Authorization": f"Bearer {key or 'ollama'}"},
+                           json=body, timeout=120)
+            if attempt == 3 or r.status_code not in (404, 413, 429):
                 break
-            # Rate limited ("too many tokens this minute"): wait as long as the server asks, then retry.
-            wait = min(float(r.headers.get("retry-after") or 10), 30)
-            print(f"[llm] {p} rate limit, retrying in {wait:.0f}s")
-            time.sleep(wait)
+            if r.status_code == 404 and "model" in r.text:  # model retired: find another one
+                if not _pick_model(p, base, key, model):
+                    break
+            elif r.status_code == 413:  # prompt + max_tokens is over the per-minute token limit
+                m = re.search(r"Limit (\d+), Requested (\d+)", r.text)
+                smaller = max_tokens - (int(m[2]) - int(m[1])) - 200 if m else max_tokens // 2
+                if smaller < 800:
+                    break
+                print(f"[llm] {p}: request too large, retrying with max_tokens={smaller}")
+                max_tokens = smaller
+            else:  # 429 rate limited ("too many tokens this minute"): wait as asked, then retry
+                wait = min(float(r.headers.get("retry-after") or 10), 30)
+                print(f"[llm] {p} rate limit, retrying in {wait:.0f}s")
+                time.sleep(wait)
         r.raise_for_status()
         return r.json()["choices"][0]["message"]["content"] or ""
     except httpx.HTTPStatusError as exc:

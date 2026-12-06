@@ -31,6 +31,12 @@ from rag.chunking import chunk_sections  # noqa: E402
 from rag.ingest import IngestError, extract  # noqa: E402
 
 app = FastAPI(title="Inkling - RAG-SLCM")
+
+
+@app.on_event("startup")
+def _check_ai():  # logs whether the AI key/model work, without slowing the start
+    import threading
+    threading.Thread(target=llm.self_test, daemon=True).start()
 app.middleware("http")(auth.middleware)
 FRONTEND = store.ROOT / "frontend"
 MAX_UPLOAD_MB = 40

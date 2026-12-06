@@ -139,9 +139,24 @@ def chat(system: str, user: str, max_tokens: int = 1800, temperature: float = 0.
         r.raise_for_status()
         return r.json()["choices"][0]["message"]["content"] or ""
     except httpx.HTTPStatusError as exc:
-        raise LLMError(f"{p} returned {exc.response.status_code}: {exc.response.text[:200]}") from exc
-    except (httpx.HTTPError, KeyError, IndexError) as exc:
+        msg = f"{p} returned {exc.response.status_code}: {exc.response.text[:300]}"
+        print(f"[llm] ERROR {msg}")  # also in the server log, so it can be read on Render
+        raise LLMError(msg) from exc
+    except (httpx.HTTPError, KeyError, IndexError, TypeError) as exc:
+        print(f"[llm] ERROR {p} request failed: {exc!r}")
         raise LLMError(f"{p} request failed: {exc}") from exc
+
+
+def self_test() -> None:
+    """One tiny request at server start; the result goes to the server log."""
+    if not available():
+        print("[llm] self-test: no AI configured")
+        return
+    try:
+        reply = chat("Reply with the single word: ok", "ping", max_tokens=300, temperature=0)
+        print(f"[llm] self-test OK: {provider()} / {_model(provider())} replied {reply.strip()[:40]!r}")
+    except LLMError as exc:
+        print(f"[llm] self-test FAILED: {exc}")
 
 
 def chat_json(system: str, user: str, max_tokens: int = 8000):
